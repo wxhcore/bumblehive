@@ -209,6 +209,8 @@
 }
 
 .markdown-body pre code {
+  display: block;
+  overflow-x: auto;
   padding: 0;
   border-radius: 0;
   background: transparent;
