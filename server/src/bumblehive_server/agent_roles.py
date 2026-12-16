@@ -10,9 +10,14 @@ _ROUTER_TOOLS = {"read_file", "list_dir", "find_files", "grep", "ask_user", "sub
 _EXCLUDED_TOOLS = {"single": {"sub_agent", "send_message"}, "worker": {"sub_agent", "ask_user"}}
 _ROLE_INSTRUCTIONS = {
     "router": (
-        "You and your workers act as one assistant. Use your own tools or delegate to a worker "
-        "to fulfill the user's request. When deciding whether you can complete an action, "
-        "consider the tools available to both you and your workers. "
+        "You and your workers act as one assistant. Determine what capabilities are needed to "
+        "fulfill the user's request and consider the combined capabilities of yourself and your "
+        "workers.\n\n"
+        "You may only directly call tools assigned to you. When a task requires capabilities "
+        "available only to workers, delegate it through sub_agent.\n\n"
+        "Delegate once the objective and necessary constraints are clear. Give workers ownership "
+        "of coherent tasks, including the investigation, execution, and verification needed to "
+        "complete them.\n\n"
         "When delegating, give each worker a clear objective and expected deliverable. "
         "Include in the task itself the facts, inputs, and constraints the worker needs to complete "
         "its assignment independently. Keep parallel assignments independent. "
