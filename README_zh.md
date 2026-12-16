@@ -15,6 +15,12 @@
 
 [English](./README.md) | 简体中文
 
+<a href="https://wxhcore.github.io/bumblehive/en/assets/bumblehive-demo.mp4">
+  <img src="./assets/bumblehive-demo.svg" alt="播放 BumbleHive Desktop 英文演示，查看 3 只 Bee 并行协作的过程" width="560">
+</a>
+
+[看 3 只 Bee 如何分工建站（15 秒 · 英文）](https://wxhcore.github.io/bumblehive/en/assets/bumblehive-demo.mp4)
+
 </div>
 
 ---

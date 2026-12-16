@@ -15,6 +15,12 @@ A lightweight Python SDK for building a complete Agent Loop in just a few lines 
 
 English | [简体中文](./README_zh.md)
 
+<a href="https://wxhcore.github.io/bumblehive/en/assets/bumblehive-demo.mp4">
+  <img src="./assets/bumblehive-demo.svg" alt="Play the 15-second BumbleHive Desktop demo showing three Bees working in parallel" width="560">
+</a>
+
+[Watch three Bees build a website together (15s)](https://wxhcore.github.io/bumblehive/en/assets/bumblehive-demo.mp4)
+
 </div>
 
 ---
