@@ -169,7 +169,7 @@ export function historyMessages(messages: StoredMessage[]): UiMessage[] {
         const lastIteration = previous?.iterations?.at(-1);
         const reports = part.report ? [{ ...part.report, id: partId }] : undefined;
         // Steered input stays in the original execution. Keep reports visible when it collapses.
-        if (!ui?.message_id && previous?.role === "assistant" && (
+        if (!ui?.message_id && previous?.role === "assistant" && !previous.modelError && (
           lastIteration?.tools?.length || lastIteration?.kind === "steering"
         )) {
           if (reports) previous.workerReports = [...(previous.workerReports ?? []), ...reports];
@@ -189,23 +189,34 @@ export function historyMessages(messages: StoredMessage[]): UiMessage[] {
       const reasoning = messageContent(message.reasoning_content);
       const tools = storedToolCalls(message.tool_calls, index);
       const uiMetadata = asRecord(message._bumblehive_ui);
+      const storedError = asRecord(uiMetadata?.model_error);
+      const placeholder = content === "[Assistant reply unavailable due to model error.]";
+      const modelError = storedError || placeholder ? {
+        code: typeof storedError?.code === "string" ? storedError.code : "model_error",
+        message: typeof storedError?.message === "string" ? storedError.message : "",
+      } : undefined;
       const durationSeconds =
         typeof uiMetadata?.duration_s === "number" &&
         Number.isFinite(uiMetadata.duration_s)
           ? uiMetadata.duration_s
           : undefined;
-      if (!content && !reasoning && !tools.length) return;
+      if (!content && !reasoning && !tools.length && !modelError) return;
       tools.forEach((tool) => toolsByCallId.set(tool.id, tool));
       const modelIteration: AssistantIteration = {
         id: `history-iteration-${index}`,
         iteration: null,
-        content,
+        content: placeholder ? "" : content,
         reasoning: reasoning || undefined,
         tools: tools.length ? tools : undefined,
       };
+      const iterations = modelIteration.content || reasoning || tools.length ? [modelIteration] : [];
       const previous = result.at(-1);
-      if (previous?.role === "assistant") {
-        previous.iterations = [...(previous.iterations ?? []), modelIteration];
+      if (previous?.role === "assistant" && !previous.modelError) {
+        previous.iterations = [...(previous.iterations ?? []), ...iterations];
+        if (modelError) {
+          previous.modelError = modelError;
+          previous.error = true;
+        }
         if (durationSeconds !== undefined) {
           previous.durationSeconds = durationSeconds;
         }
@@ -214,7 +225,8 @@ export function historyMessages(messages: StoredMessage[]): UiMessage[] {
           id: `history-${index}`,
           role: "assistant",
           content: "",
-          iterations: [modelIteration],
+          iterations,
+          ...(modelError && { error: true, modelError }),
           durationSeconds,
         });
       }

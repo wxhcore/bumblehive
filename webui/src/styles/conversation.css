@@ -108,6 +108,53 @@
   margin-bottom: 5px;
 }
 
+.model-error-status {
+  display: flex;
+  gap: 6px;
+  padding: 4px 0 7px;
+}
+
+.model-error-summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 6px 8px 4px;
+  line-height: 1.55;
+  list-style: none;
+}
+
+.model-error summary {
+  cursor: pointer;
+}
+
+.model-error summary::-webkit-details-marker {
+  display: none;
+}
+
+.model-error-summary svg {
+  flex: none;
+  color: #b56809;
+}
+
+.model-error .tool-detail-chevron {
+  flex: none;
+  margin-left: auto;
+}
+
+.model-error[open] .tool-detail-chevron {
+  transform: rotate(225deg);
+}
+
+.model-error code {
+  display: block;
+  padding: 0 4px 4px 30px;
+  font: 12.5px/1.65 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #656769;
+  user-select: text;
+}
+
 .message-user .message-role {
   text-align: right;
 }

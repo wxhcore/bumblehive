@@ -63,6 +63,50 @@ test("historyMessages restores assistant iterations and tool results", () => {
   assert.equal(messages[1].iterations[1].content, "项目检查完成");
 });
 
+test("reopened model errors stay outside the execution trace and preserve the next turn", () => {
+  const error = { code: "model_rate_limit", message: "HTTP 429\n<limit> **raw**" };
+  const messages = chatEvents.historyMessages([
+    { role: "user", content: "检查项目" },
+    { role: "assistant", content: "查看目录", tool_calls: [
+      { id: "read", function: { name: "list_dir", arguments: "{}" } },
+    ] },
+    { role: "tool", tool_call_id: "read", content: "{}" },
+    { role: "assistant", content: "[Assistant reply unavailable due to model error.]",
+      _bumblehive_ui: { duration_s: 58.957, model_error: error } },
+    { role: "user", content: "继续" },
+    { role: "assistant", content: "完成" },
+  ]);
+  assert.equal(messages.length, 4);
+  assert.equal(messages[1].iterations.length, 1);
+  assert.equal(messages[1].iterations[0].tools[0].status, "completed");
+  assert.deepEqual(messages[1].modelError, error);
+  assert.equal(messages[3].modelError, undefined);
+  const html = renderToStaticMarkup(createElement(assistantMessage.MessageView, {
+    message: messages[1], active: false,
+  }));
+  assert.match(html, /处理失败.*59s/);
+  assert.match(html, /<details class="model-error"><summary[^>]*>.*模型请求过于频繁，请稍后重试。.*<\/summary>/);
+  assert.match(html, /<code>HTTP 429\n&lt;limit&gt; \*\*raw\*\*<\/code>/);
+  assert.doesNotMatch(html, /Assistant reply unavailable|message-error/);
+});
+
+test("a failed first request needs no empty execution toggle or invented details", () => {
+  for (const error of [undefined, { code: "model_timeout", message: "Request timed out." }]) {
+    const [message] = chatEvents.historyMessages([{
+      role: "assistant", content: "[Assistant reply unavailable due to model error.]",
+      _bumblehive_ui: { duration_s: 3, model_error: error },
+    }]);
+    const html = renderToStaticMarkup(createElement(assistantMessage.MessageView, { message, active: false }));
+    assert.match(html, /处理失败.*3s/);
+    assert.doesNotMatch(html, /execution-process-toggle|Assistant reply unavailable/);
+    if (error) assert.match(html, /模型回复超时，请重试。.*Request timed out/);
+    else {
+      assert.match(html, /未保存错误详情/);
+      assert.doesNotMatch(html, /<details/);
+    }
+  }
+});
+
 test("stream frames are merged, budgeted, and applied in order", () => {
   const first = {
     type: "event",

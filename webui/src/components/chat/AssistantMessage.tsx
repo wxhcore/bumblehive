@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { AssistantIteration, UiMessage } from "../../types/api";
+import { Icon } from "../Icon";
 import { ReasoningBlock, StreamedMarkdown } from "./MarkdownContent";
 import { WorkerReportRow } from "../SubAgentActivity";
 import { consolidateShellIterations, ToolSteps } from "./ToolActivityList";
@@ -124,6 +125,36 @@ const ExecutionProcessLabel = memo(function ExecutionProcessLabel({
     </>
   );
 });
+
+const modelErrorSummaries = new Map([
+  ["model_rate_limit", "模型请求过于频繁，请稍后重试。"],
+  ["model_timeout", "模型回复超时，请重试。"],
+  ["model_connection_error", "无法连接模型服务，请检查网络和服务地址。"],
+  ["model_auth_error", "模型服务认证失败，请检查 API Key。"],
+  ["model_permission_error", "模型服务拒绝了请求，请检查访问权限。"],
+  ["model_quota_error", "模型服务额度不足，请检查账户余额和配额。"],
+  ["model_bad_request", "模型服务无法处理请求，请检查请求参数。"],
+  ["model_server_error", "模型服务异常，请稍后重试。"],
+  ["model_response_parse_error", "无法解析模型回复，请检查接口配置。"],
+  ["model_stream_incomplete", "模型回复中断，请重试。"],
+]);
+
+function ModelErrorNotice({ error }: { error: NonNullable<UiMessage["modelError"]> }) {
+  const icon = <Icon name="warning" width={17} height={17} />;
+  if (!error.message.trim()) {
+    return <div className="model-error-summary">{icon}模型调用失败，未保存错误详情。</div>;
+  }
+  return (
+    <details className="model-error">
+      <summary className="model-error-summary">
+        {icon}
+        <span>{modelErrorSummaries.get(error.code) ?? "模型调用失败，请查看错误详情。"}</span>
+        <span className="tool-detail-chevron" aria-hidden="true" />
+      </summary>
+      <code>{error.message}</code>
+    </details>
+  );
+}
 
 const ExecutionProcess = memo(function ExecutionProcess({
   iterations,
@@ -254,7 +285,7 @@ export const MessageView = memo(function MessageView({
   return (
     <article
       className={`message message-${message.role}${
-        message.error ? " message-error" : ""
+        message.error && !message.modelError ? " message-error" : ""
       }`}
     >
       {message.role === "assistant" ? (
@@ -268,6 +299,12 @@ export const MessageView = memo(function MessageView({
               startedAt={message.startedAt}
               stopped={Boolean(message.stopped)}
             />
+          ) : message.modelError ? (
+            <div className="execution-process">
+              <div className="execution-process-header model-error-status">
+                <ExecutionProcessLabel active={false} error stopped={false} durationSeconds={message.durationSeconds} />
+              </div>
+            </div>
           ) : null}
           {reports}
           {visibleIterations.map((modelIteration, iterationIndex) => {
@@ -291,6 +328,7 @@ export const MessageView = memo(function MessageView({
               />
             );
           })}
+          {message.modelError && <ModelErrorNotice error={message.modelError} />}
           {waiting ? (
             <div className="message-content">
               <span className="typing-dots" aria-label="正在生成">

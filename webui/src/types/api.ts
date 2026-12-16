@@ -401,4 +401,5 @@ export interface UiMessage {
   durationSeconds?: number;
   stopped?: boolean;
   error?: boolean;
+  modelError?: { code: string; message: string };
 }

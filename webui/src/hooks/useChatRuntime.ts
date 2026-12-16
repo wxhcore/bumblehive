@@ -396,6 +396,7 @@ export function useChatRuntime({
 
     if (frame.type === "result") {
       backgroundParentsRef.current.delete(sessionId);
+      const modelError = frame.stop_reason === "model_error" ? frame.error : null;
       const assistantId = assistantIdsRef.current.get(sessionId);
       if (assistantId) {
         updateSessionMessages(sessionId, (current) =>
@@ -409,6 +410,9 @@ export function useChatRuntime({
               status,
               frame.error?.message,
             );
+            if (modelError) {
+              return { ...item, iterations, error: true, modelError, durationSeconds: frame.duration_s };
+            }
 
             const finalContent =
               frame.final_content ?? frame.error?.message ?? "";
@@ -473,7 +477,7 @@ export function useChatRuntime({
       activeMessageIdsRef.current.delete(sessionId);
       setSessionRunning(sessionId, false);
       setSessionStopping(sessionId, false);
-      if (frame.error) notify(frame.error.message);
+      if (frame.error && !modelError) notify(frame.error.message);
       if (!(pendingRef.current.get(sessionId)?.length)) await restoreHistory(sessionId);
       onSessionSettled();
       return;
