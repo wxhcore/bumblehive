@@ -23,7 +23,7 @@ from bumblehive_server.chat.frames import (
 )
 from bumblehive_server.chat.streaming import (
     RunEventForwarder as _RunEventForwarder,
-    persist_run_duration as _persist_run_duration,
+    persist_run_metadata as _persist_run_metadata,
 )
 from bumblehive_server.routes.chat import chat
 from bumblehive_server.chat.session import SessionController
@@ -453,7 +453,7 @@ async def test_run_duration_is_persisted_on_the_final_assistant_message() -> Non
     sessions = FakeSessions()
     runtime = SimpleNamespace(sessions=sessions)
 
-    await _persist_run_duration(runtime, "session-1", 12.3456)
+    await _persist_run_metadata(runtime, "session-1", 12.3456)
 
     assert "_bumblehive_ui" not in sessions.messages[1]
     assert sessions.messages[2]["_bumblehive_ui"] == {

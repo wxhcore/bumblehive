@@ -11,6 +11,7 @@ import pytest_asyncio
 from bumblehive import BumblehiveRuntime
 from bumblehive.providers.base import ModelProvider, ModelResponse
 from bumblehive.protocols import ToolCall
+from bumblehive.protocols.errors import AgentError
 from bumblehive.session.manager import SessionManager
 from bumblehive_server.runtime_service import RuntimeBusyError, RuntimeService
 from bumblehive_server.schemas import ChatRequest
@@ -129,6 +130,45 @@ async def receive(queue, kind, session_id=None, status=None):
                 return value
 
 
+@pytest.mark.asyncio
+async def test_model_error_survives_reopen_without_leaking_into_next_request(delegation, monkeypatch):
+    service, provider, reader, workspace = delegation
+    root = await reader.create(workspace)
+    controller = service.get_session_controller(root)
+    queue, _ = controller.subscribe()
+    detail = "HTTP 429: rate limited, key=private-key-value, Authorization: Bearer header-token"
+    requests = []
+
+    async def fail_once(request):
+        requests.append(request.messages)
+        if len(requests) == 1:
+            return ModelResponse(
+                content=f"Error calling model: {detail}", finish_reason="error",
+                error=AgentError(code="model_rate_limit", message=detail),
+            )
+        return ModelResponse(content="Recovered")
+
+    monkeypatch.setattr(provider, "generate", fail_once)
+    await controller.submit(ChatRequest(
+        content="First", config={"provider": {"api_key": "private-key-value"}},
+    ))
+    frame = await receive(queue, "result", root)
+    assert frame["error"]["code"] == "model_rate_limit"
+    assert frame["error"]["message"] == "HTTP 429: rate limited, key=[REDACTED], Authorization: Bearer [REDACTED]"
+    assert "private-key-value" not in str(frame) and "header-token" not in str(frame)
+
+    reopened = SessionReader(reader.directory)
+    failed = (await reopened.get(root)).messages[-1]
+    assert failed["_bumblehive_ui"] == {"duration_s": frame["duration_s"], "model_error": frame["error"]}
+    assert "rate limited" not in failed["content"]
+    await controller.submit(ChatRequest(content="Continue"))
+    assert (await receive(queue, "result", root))["error"] is None
+    assert "rate limited" not in str(requests[-1])
+    messages = (await reopened.get(root)).messages
+    assert messages[1] == failed
+    assert "model_error" not in messages[-1]["_bumblehive_ui"]
+
+
 async def begin(delegation, root, count, *, question=False, workspace=None, approval_mode="request"):
     service, provider, reader, tmp_path = delegation
     workspace = workspace or tmp_path / root
@@ -148,6 +188,33 @@ async def begin(delegation, root, count, *, question=False, workspace=None, appr
     )
     children = [await receive(queue, "session_created") for _ in range(count)]
     return session_id, controller, queue, children
+
+
+@pytest.mark.asyncio
+async def test_worker_model_failure_is_saved_on_child_and_redacted_before_reporting(delegation, monkeypatch):
+    service, provider, reader, _ = delegation
+    generate = provider.generate
+
+    async def fail_worker(request):
+        if any(m["role"] == "user" and m["content"].startswith("CHILD:") for m in request.messages):
+            return ModelResponse(None, finish_reason="error", error=AgentError(
+                code="model_auth_error", message="Invalid api_key='worker-credential'",
+            ))
+        return await generate(request)
+
+    monkeypatch.setattr(provider, "generate", fail_worker)
+    parent, controller, queue, children = await begin(delegation, "worker-error", 1)
+    child = children[0]["session_id"]
+    frame = await receive(queue, "result", child)
+    assert frame["error"]["message"] == "Invalid api_key='[REDACTED]'"
+    assert (await reader.get(child)).messages[-1]["_bumblehive_ui"]["model_error"] == frame["error"]
+    async with asyncio.timeout(4):
+        while controller.active_task or service.subagents._tasks:
+            await asyncio.sleep(0.001)
+    history = (await reader.get(parent)).messages
+    assert "worker-credential" not in str(history)
+    assert "Invalid api_key=" in str(history)
+    assert all("model_error" not in m.get("_bumblehive_ui", {}) for m in history)
 
 
 def assert_message_order(messages):

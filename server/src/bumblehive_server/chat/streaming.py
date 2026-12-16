@@ -17,7 +17,7 @@ from ..schemas import ChatRequest
 from ..subagents import RuntimeLease, SubagentRunObserver, observe_subagents
 from ..tool_context import capture_tool_call
 from .approval import SendFrame, ToolApprovals
-from .frames import result_frame, ui_event_frame
+from .frames import redact_model_error, result_frame, ui_event_frame
 
 logger = logging.getLogger("uvicorn.error.bumblehive")
 
@@ -63,8 +63,12 @@ class RunEventForwarder(SubagentRunObserver):
         result: AgentRunResult,
         duration_s: float,
     ) -> None:
-        await persist_run_duration(self._runtime, session_id, duration_s)
-        await self._send(result_frame(session_id, result, duration_s))
+        frame = result_frame(session_id, result, duration_s)
+        await persist_run_metadata(
+            self._runtime, session_id, duration_s,
+            model_error=frame["error"] if result.stop_reason == "model_error" else None,
+        )
+        await self._send(frame)
 
     async def on_error(self, *, session_id: str, message: str) -> None:
         await self._send(
@@ -109,7 +113,7 @@ async def stream_turn(
                         await on_stream_ready(stream)
                     async for event in stream:
                         await observer.on_event(event)
-                    result = await stream.result()
+                    result = redact_model_error(await stream.result(), runtime, request.config)
                 finally:
                     approvals.clear()
                     await stream.aclose()
@@ -157,17 +161,18 @@ async def stream_turn(
             format_token_usage(result.usage),
         )
 
-    await persist_run_duration(runtime, session_id, duration_s)
-    await send(result_frame(session_id, result, duration_s))
+    await observer.on_result(session_id=session_id, result=result, duration_s=duration_s)
     return result
 
 
-async def persist_run_duration(
+async def persist_run_metadata(
     runtime: Any,
     session_id: str,
     duration_s: float,
+    *,
+    model_error: dict[str, Any] | None = None,
 ) -> None:
-    """Store UI-only timing without exposing it to model providers."""
+    """Store timing and error details outside provider-visible message content."""
     if not hasattr(runtime, "sessions"):
         return
     try:
@@ -182,13 +187,15 @@ async def persist_run_duration(
                 metadata = updated.get("_bumblehive_ui")
                 ui_metadata = dict(metadata) if isinstance(metadata, Mapping) else {}
                 ui_metadata["duration_s"] = round(duration_s, 3)
+                if model_error is not None:
+                    ui_metadata["model_error"] = model_error
                 updated["_bumblehive_ui"] = ui_metadata
                 messages[index] = updated
                 await runtime.sessions.replace_and_save(session, messages)
                 return
     except Exception:
         logger.warning(
-            "[session] failed to persist run duration | session_id=%s",
+            "[session] failed to persist run metadata | session_id=%s",
             safe_log_value(session_id),
             exc_info=True,
         )

@@ -15,6 +15,7 @@ from bumblehive.tools.scope import current_tool_session_id, current_tool_workspa
 
 from .agent_roles import role_config
 from .chat.approval import ToolApprovals
+from .chat.frames import redact_model_error
 from .session_reader import SessionReader
 from .tool_context import current_task_id
 from .tool_results import format_background_tool_result
@@ -309,7 +310,7 @@ async def _run_subagent(
                 async for event in stream:
                     if observer is not None:
                         await observer.on_event(event)
-                result = await stream.result()
+                result = redact_model_error(await stream.result(), runtime, config)
             finally:
                 entry.stream = None
                 await stream.aclose()

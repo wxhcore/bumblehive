@@ -1,8 +1,10 @@
 import json
+import re
 from collections.abc import Mapping
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any
 
+from bumblehive import BumblehiveRuntime
 from bumblehive.agent import AgentRunResult
 from bumblehive.observability.events import (
     MODEL_RESPONSE_FINISHED,
@@ -27,6 +29,41 @@ _DIRECT_UI_EVENT_KINDS = frozenset(
         TOOL_CALL_STARTED,
     }
 )
+
+
+_CREDENTIAL = re.compile(
+    r"""(\bbearer\s+|\b(?:api[_-]?key|access_token|refresh_token|password|token|authorization)"""
+    r"""["']?\s*[:=]\s*["']?(?:(?:bearer|basic)\s+)?)[^\s,;&'"<>}]+""",
+    re.IGNORECASE,
+)
+
+
+def redact_model_error(
+    result: AgentRunResult, runtime: BumblehiveRuntime, config: dict[str, Any] | None,
+) -> AgentRunResult:
+    """Mask credentials before sending, saving or forwarding a worker's failure."""
+    if result.error is None or getattr(result, "stop_reason", None) != "model_error":
+        return result
+    provider = getattr(runtime.config, "provider", None)
+    override = (config or {}).get("provider") or {}
+    keys = (getattr(provider, "api_key", None), override.get("api_key"))
+
+    def redact(text: str) -> str:
+        for key in keys:
+            if isinstance(key, str) and key.strip():
+                text = text.replace(key.strip(), "[REDACTED]")
+        text = _CREDENTIAL.sub(r"\1[REDACTED]", text)
+        return re.sub(r"\bsk-[\w-]{8,}", "[REDACTED]", text)
+
+    message = redact(result.error.message)
+    content = redact(result.final_content) if result.final_content else result.final_content
+    if message == result.error.message and content == result.final_content:
+        return result
+    return replace(
+        result,
+        error=replace(result.error, message=message),
+        final_content=content,
+    )
 
 
 def result_frame(
