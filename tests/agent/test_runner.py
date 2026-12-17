@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,32 @@ def _tools() -> ToolManager:
         raise RuntimeError("boom")
 
     return tools
+
+
+@pytest.mark.asyncio
+async def test_prompt_counting_runs_off_loop_and_generation_stays_on_loop() -> None:
+    loop = asyncio.get_running_loop()
+    loop_thread = threading.get_ident()
+    counter_threads = []
+
+    class Provider(ModelProvider):
+        def estimate_prompt_tokens(self, messages, tools, model):
+            counter_threads.append(threading.get_ident())
+            return 42, "custom"
+
+        async def generate(self, request):
+            assert asyncio.get_running_loop() is loop
+            return ModelResponse(content="done")
+
+    result = await ToolCallingRunner().run(
+        provider=Provider(),
+        tools=ToolManager(),
+        messages=[{"role": "user", "content": "hello"}],
+        model="test-model",
+    )
+
+    assert result.final_content == "done"
+    assert counter_threads and loop_thread not in counter_threads
 
 
 @pytest.mark.asyncio

@@ -131,10 +131,12 @@ class SkillsManager:
         ``skill_names=None`` renders all skills, ``[]`` renders none, and a
         non-empty list renders only the named skills in the given order.
         """
-        result = self.list_skills()
-        skills = result.skills
-        if skill_names is not None:
+        if skill_names is None:
+            skills = self.list_skills().skills
+        elif skill_names:
             skills = self.get_skills(skill_names)
+        else:
+            return ""
         return render_skills_summary(skills)
 
     def get_skills(self, names: list[str]) -> list[Skill]:

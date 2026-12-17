@@ -53,6 +53,7 @@ result = await loop.run_turn(
 
 - 必须实现 `generate()`。
 - 支持原生流式输出时实现 `generate_stream()`。
+- 如需自定义 Token 估算，可实现返回 `(tokens, source)` 的同步方法 `estimate_prompt_tokens(self, messages, tools, model)`，该方法在线程池中执行，须保证线程安全。
 - 持有网络客户端时实现 `close()`。
 - 模型服务返回失败时，转换成带 `AgentError` 的 `ModelResponse`。
 - 可恢复错误要正确设置 `recoverable=True`，重试逻辑才会生效。

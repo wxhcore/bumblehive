@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -140,7 +141,8 @@ class ToolCallingRunner:
             request_generation = (
                 generation if generation is not None else GenerationConfig()
             )
-            request_messages = ContextGovernor.prepare_for_model(
+            request_messages = await asyncio.to_thread(
+                ContextGovernor.prepare_for_model,
                 run_messages,
                 config=ContextGovernanceConfig(
                     provider=provider,

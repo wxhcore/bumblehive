@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -80,6 +81,17 @@ def test_manager_uses_an_explicit_directory_and_exposes_selected_skills(tmp_path
     for name in ("scripts", "references", "assets"):
         assert f"<{name}>{(github_dir / name).resolve().as_posix()}</{name}>" in rendered
     assert manager.build_skills_summary([]) == ""
+
+
+@pytest.mark.parametrize("names, scans", [(None, 1), (["audit"], 1), ([], 0)])
+def test_summary_avoids_redundant_skill_scans(tmp_path, names, scans) -> None:
+    _write_skill(tmp_path, "audit")
+    manager = SkillsManager(tmp_path)
+    with patch.object(manager, "list_skills", wraps=manager.list_skills) as list_skills:
+        summary = manager.build_skills_summary(names)
+
+    assert list_skills.call_count == scans
+    assert ("<name>audit</name>" in summary) == (names != [])
 
 
 def test_manager_cache_tracks_skill_and_resource_changes(tmp_path) -> None:
