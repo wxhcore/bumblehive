@@ -1,3 +1,6 @@
+import asyncio
+import threading
+
 import pytest
 
 from bumblehive.observability import (
@@ -6,7 +9,7 @@ from bumblehive.observability import (
 )
 from bumblehive.observability.emitter import EventEmitter
 from bumblehive.protocols import ToolCall
-from bumblehive.tools import ToolManager
+from bumblehive.tools import ToolManager, file_changes
 
 
 def _manager() -> ToolManager:
@@ -29,6 +32,50 @@ async def _execute(
     )
     event = recorder.by_kind(TOOL_CALL_FINISHED)[0]
     return result, event
+
+
+@pytest.mark.asyncio
+async def test_untracked_calls_skip_thread_dispatch(monkeypatch):
+    def unexpected_dispatch(*args, **kwargs):
+        pytest.fail("Untracked calls should not schedule a worker")
+
+    monkeypatch.setattr(asyncio, "to_thread", unexpected_dispatch)
+    tracker = await file_changes.FileChangeTracker.prepare("ask_user", {})
+    assert await tracker.finish() == []
+
+
+@pytest.mark.asyncio
+async def test_snapshots_and_diffs_run_off_loop_in_their_workspace(tmp_path, monkeypatch):
+    loop_thread = threading.get_ident()
+    original_snapshot = file_changes._read_snapshot
+    original_diff = file_changes._build_change
+
+    def snapshot(path):
+        assert threading.get_ident() != loop_thread
+        return original_snapshot(path)
+
+    def diff(*args):
+        assert threading.get_ident() != loop_thread
+        return original_diff(*args)
+
+    monkeypatch.setattr(file_changes, "_read_snapshot", snapshot)
+    monkeypatch.setattr(file_changes, "_build_change", diff)
+    manager = _manager()
+
+    async def write(label):
+        workspace = tmp_path / label
+        workspace.mkdir()
+        (workspace / "same.txt").write_text(f"before-{label}\n", encoding="utf-8")
+        _, event = await _execute(
+            manager,
+            workspace,
+            "write_file",
+            {"path": "same.txt", "content": f"after-{label}\n"},
+        )
+        (change,) = event.payload["file_changes"]
+        assert f"-before-{label}\n+after-{label}" in change["unified_diff"]
+
+    await asyncio.gather(write("first"), write("second"))
 
 
 @pytest.mark.asyncio

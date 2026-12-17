@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import difflib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -46,7 +47,7 @@ class FileChangeTracker:
     files: tuple[_TrackedFile, ...] = ()
 
     @classmethod
-    def prepare(
+    async def prepare(
         cls,
         tool_name: str,
         arguments: Mapping[str, Any],
@@ -54,6 +55,14 @@ class FileChangeTracker:
         if tool_name not in _MUTATION_TOOLS:
             return cls()
 
+        return await asyncio.to_thread(cls._prepare, tool_name, arguments)
+
+    @classmethod
+    def _prepare(
+        cls,
+        tool_name: str,
+        arguments: Mapping[str, Any],
+    ) -> FileChangeTracker:
         try:
             access = current_workspace_access()
             paths = _resolve_target_paths(tool_name, arguments, access)
@@ -70,7 +79,13 @@ class FileChangeTracker:
         )
         return cls(tracked)
 
-    def finish(self) -> list[dict[str, Any]]:
+    async def finish(self) -> list[dict[str, Any]]:
+        if not self.files:
+            return []
+
+        return await asyncio.to_thread(self._finish)
+
+    def _finish(self) -> list[dict[str, Any]]:
         changes: list[dict[str, Any]] = []
         remaining_characters = _MAX_TOTAL_DIFF_CHARACTERS
 

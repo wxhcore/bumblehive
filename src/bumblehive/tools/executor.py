@@ -55,7 +55,7 @@ class ToolExecutor:
             )
         else:
             if not prepared.is_error:
-                tracker = FileChangeTracker.prepare(
+                tracker = await FileChangeTracker.prepare(
                     call.name,
                     prepared.arguments,
                 )
@@ -68,7 +68,7 @@ class ToolExecutor:
             call=call,
             result=result,
             duration_s=duration_s,
-            file_changes=tracker.finish(),
+            file_changes=await tracker.finish(),
         )
         return result
 
