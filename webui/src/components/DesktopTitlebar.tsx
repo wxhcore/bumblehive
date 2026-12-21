@@ -33,7 +33,7 @@ export function DesktopTitlebar({ title, collapsed, onToggleSidebar, nativeDrag,
     </div>
     <div className="titlebar-drag-region" data-tauri-drag-region={nativeDrag || isWindowsDesktop || undefined} onPointerDown={(event) => { if (nativeDrag && event.button === 0) startWindowDrag(); }}>
       {!hideSidebarToggle && <Icon className="desktop-titlebar-icon" name="folder" />}
-      <span className="desktop-titlebar-title">{title}</span>
+      {title && <span className="desktop-titlebar-title">{title}</span>}
     </div>
     {isWindowsDesktop && <div className="window-caption-controls">
       <button type="button" className="window-caption-button" aria-label="最小化" title="最小化" onClick={() => windowAction("minimize")}>

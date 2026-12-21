@@ -30,6 +30,13 @@ test("custom window buttons appear only in the Windows desktop app", async () =>
         assert.equal(html.includes(`aria-label="${label}"`), expected, `${platform}, desktop=${desktop}: ${label}`);
       }
       assert.ok(html.includes("Example"));
+      const schedules = renderToStaticMarkup(createElement(DesktopTitlebar, {
+        title: "", hideSidebarToggle: true, collapsed: false,
+        nativeDrag: platform === "MacIntel" && desktop, onToggleSidebar() {},
+      }));
+      assert.doesNotMatch(schedules, /desktop-titlebar-title|desktop-titlebar-icon|折叠侧栏/);
+      assert.match(schedules, /titlebar-drag-region/);
+      assert.equal(schedules.includes('aria-label="关闭窗口"'), expected);
     }
   } finally {
     if (previousWindow === undefined) delete globalThis.window;

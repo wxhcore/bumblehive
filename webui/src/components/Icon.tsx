@@ -1,6 +1,8 @@
 import type { SVGProps } from "react";
 
 const paths = {
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 6.8V12l3.4 2",
+  filter: "M3 6h18M6 12h12M10 18h4",
   warning: "M10.3 4.1a2 2 0 0 1 3.4 0l8.1 14A2 2 0 0 1 20.1 21H3.9a2 2 0 0 1-1.7-2.9Z M12 9v5m0 3h.01",
   home: "m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z",
   search: "m21 21-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",

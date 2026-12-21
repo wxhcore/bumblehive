@@ -18,6 +18,10 @@ interface ToolPresentation {
 const MUTATION_TOOLS = new Set(["write_file", "edit_file", "apply_patch"]);
 
 const BUILTIN_TOOL_COPY: Record<string, ToolCopy> = {
+  schedule_create: actionCopy("创建定时任务", "已创建定时任务"),
+  schedule_list: actionCopy("查看定时任务列表", "已查看定时任务列表"),
+  schedule_view: actionCopy("查看定时任务", "已查看定时任务"),
+  schedule_edit: actionCopy("更新定时任务", "已更新定时任务"),
   ask_user: {
     preparing: "正在组织问题",
     running: "等待用户回答",

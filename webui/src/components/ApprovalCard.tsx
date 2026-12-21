@@ -10,6 +10,9 @@ interface ApprovalCardProps {
 }
 
 function approvalPrompt(approval: PendingApproval): string {
+  if (approval.name === "schedule_create") return "是否创建以下定时任务？创建后将按计划自动执行。";
+  if (approval.name === "schedule_edit") return approval.arguments.action === "delete"
+    ? "是否删除以下定时任务？已生成的会话会保留。" : "是否更新以下定时任务？";
   switch (approval.reason) {
     case "write_file":
       return "目标文件位于当前工作目录之外。是否允许写入？";
