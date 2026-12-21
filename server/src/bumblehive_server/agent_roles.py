@@ -5,10 +5,21 @@ from typing import Any, Literal
 from bumblehive import BumblehiveRuntime
 from bumblehive.agent.context.builder import load_prompt
 
-AgentRole = Literal["single", "router", "worker"]
+AgentRole = Literal["single", "router", "worker", "scheduled"]
 _ROUTER_TOOLS = {"read_file", "list_dir", "find_files", "grep", "ask_user", "sub_agent", "send_message"}
-_EXCLUDED_TOOLS = {"single": {"sub_agent", "send_message"}, "worker": {"sub_agent", "ask_user"}}
+_EXCLUDED_TOOLS = {
+    "single": {"sub_agent", "send_message"},
+    "worker": {"sub_agent", "ask_user"},
+    "scheduled": {"sub_agent", "send_message", "ask_user"},
+}
 _ROLE_INSTRUCTIONS = {
+    "scheduled": (
+        "BumbleHive has already scheduled this task. Perform this occurrence once now, "
+        "including when the user describes a recurring request. For a reminder, give the "
+        "reminder in your reply. Do not set up another schedule, timer or background process. "
+        "Report the actual result. If user input or permission is still required, start "
+        "your final reply with [NEEDS_ATTENTION] and explain what is missing."
+    ),
     "router": (
         "You and your workers act as one assistant. Determine what capabilities are needed to "
         "fulfill the user's request and consider the combined capabilities of yourself and your "
@@ -41,12 +52,15 @@ _ROLE_INSTRUCTIONS = {
 
 def _role_tool_names(enabled: list[str], role: AgentRole, *, delegated: bool = False) -> list[str]:
     if role == "router":
-        return [name for name in enabled if name in _ROUTER_TOOLS]
+        return [name for name in enabled if name in _ROUTER_TOOLS or name.startswith("schedule_")]
     excluded = _EXCLUDED_TOOLS[role]
     if role == "worker" and not delegated:
         # An idle worker chat reopened by the user has no active parent task to message.
         excluded = excluded | {"send_message"}
-    return [name for name in enabled if name not in excluded]
+    return [
+        name for name in enabled
+        if name not in excluded and not (role in {"worker", "scheduled"} and name.startswith("schedule_"))
+    ]
 
 
 def role_config(

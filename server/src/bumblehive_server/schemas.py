@@ -1,14 +1,17 @@
-from typing import Any, Literal
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 
 class ChatRequest(BaseModel):
     type: Literal["message"] = "message"
     message_id: str = Field(default_factory=lambda: uuid4().hex, min_length=1)
     content: str = Field(min_length=1)
-    approval_mode: Literal["request", "full_access"] = "request"
+    approval_mode: Literal["request", "never", "full_access"] = "request"
+    _scheduled: bool = PrivateAttr(default=False)
     config: dict[str, Any] | None = None
 
     @field_validator("content")
@@ -109,3 +112,96 @@ class SessionDetail(BaseModel):
     messages: list[dict[str, Any]]
     created_at: float
     updated_at: float
+
+
+class ScheduleModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Once(ScheduleModel):
+    type: Literal["once"]
+    at: AwareDatetime
+
+    @field_validator("at", mode="before")
+    @classmethod
+    def explicit_date(cls, value):
+        if not isinstance(value, (str, datetime)):
+            raise ValueError("请指定带时区的日期和时间")
+        return value
+
+
+class Interval(ScheduleModel):
+    type: Literal["interval"]
+    minutes: int = Field(strict=True, ge=1, le=525600)
+
+
+class CalendarTime(ScheduleModel):
+    time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    timezone: str
+
+    @field_validator("timezone")
+    @classmethod
+    def valid_zone(cls, zone: str) -> str:
+        try:
+            ZoneInfo(zone)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("未知时区") from exc
+        return zone
+
+
+class Daily(CalendarTime):
+    type: Literal["daily"]
+
+
+class Weekly(CalendarTime):
+    type: Literal["weekly"]
+    weekdays: list[Annotated[int, Field(strict=True, ge=1, le=7)]] = Field(min_length=1, max_length=7)
+
+    @field_validator("weekdays")
+    @classmethod
+    def unique_days(cls, days: list[int]) -> list[int]:
+        return sorted(set(days))
+
+
+ScheduleRule = Annotated[Once | Interval | Daily | Weekly, Field(discriminator="type")]
+ScheduleMode = Literal["never", "full_access"]
+
+
+class ScheduleInput(ScheduleModel):
+    name: str = Field(min_length=1, max_length=120)
+    prompt: str = Field(min_length=1, max_length=32000)
+    workspace: str = Field(min_length=1)
+    schedule: ScheduleRule
+    approval_mode: ScheduleMode = "never"
+
+
+class ScheduleChange(ScheduleModel):
+    name: str | None = Field(None, min_length=1, max_length=120)
+    prompt: str | None = Field(None, min_length=1, max_length=32000)
+    workspace: str | None = Field(None, min_length=1)
+    schedule: ScheduleRule | None = None
+    approval_mode: ScheduleMode | None = None
+    active: bool | None = None
+
+
+class Plan(ScheduleInput):
+    id: str = Field(default_factory=lambda: uuid4().hex)
+    status: Literal["paused", "active", "completed"]
+    next_run_at_utc: AwareDatetime | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class ScheduleRun(ScheduleModel):
+    run_id: str = Field(default_factory=lambda: uuid4().hex)
+    schedule_id: str
+    trigger: Literal["scheduled", "manual"]
+    approval_mode: ScheduleMode
+    scheduled_for_utc: AwareDatetime
+    started_at: AwareDatetime
+    finished_at: AwareDatetime | None = None
+    session_id: str | None = None
+    status: Literal["running", "succeeded", "failed", "cancelled", "timed_out",
+                    "needs_attention", "interrupted", "skipped_busy", "missed"] = "running"
+    error_summary: str | None = None
+    summary: str = ""

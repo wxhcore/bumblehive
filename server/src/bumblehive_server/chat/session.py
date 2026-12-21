@@ -8,6 +8,7 @@ from time import time
 from typing import Any
 
 from bumblehive import AgentRunStream
+from bumblehive.agent import AgentRunResult
 
 from ..schemas import ChatRequest
 from ..session_reader import SessionReader
@@ -38,7 +39,7 @@ class SessionController:
         self._reader = reader
         self._worker_approvals: dict[str, ToolApprovals] = {}
         self.session_id = session_id
-        self.active_task: asyncio.Task[None] | None = None
+        self.active_task: asyncio.Task[AgentRunResult | None] | None = None
         self.active_stream: AgentRunStream | None = None
         self.active_request: ChatRequest | None = None
         self.pending: list[PendingMessage] = []
@@ -107,6 +108,20 @@ class SessionController:
                 return item
         raise InputError("message_not_pending", "message is no longer pending")
 
+    @property
+    def disposable(self) -> bool:
+        return not (self.active_task or self.pending or self._subscribers or self.questions or self._stopping)
+
+    async def submit_scheduled(self, request: ChatRequest) -> asyncio.Task[AgentRunResult | None]:
+        """Return this exact turn, even if the session later starts another one."""
+        async with self._lock:
+            if self.active_task or self.pending or self._stopping or self._last_request:
+                raise InputError("session_busy", "定时任务需要新会话")
+            request._scheduled = True
+            await self._submit(request)
+            assert self.active_task is not None
+            return self.active_task
+
     async def submit(self, request: ChatRequest, *, steer: bool = False) -> None:
         async with self._lock:
             await self._submit(request, steer=steer)
@@ -115,6 +130,8 @@ class SessionController:
         """Submit under the session lock, also used by late question answers."""
         if self._closing:
             raise InputError("session_closed", "session is closed")
+        if self.active_request and self.active_request._scheduled:
+            raise InputError("scheduled_running", "请等待定时任务完成后再发送消息")
         was_empty = not self.pending
         item = await self._enqueue(request)
         if steer and not self._stopping:
@@ -225,6 +242,8 @@ class SessionController:
             await self._steer(self._find(message_id))
 
     async def _steer(self, item: PendingMessage) -> None:
+        if self.active_request and self.active_request._scheduled:
+            raise InputError("scheduled_running", "定时任务运行期间不能插入消息")
         if self.active_task is None:
             self._start(item)
         elif self.active_stream is None:
@@ -270,7 +289,7 @@ class SessionController:
         )
         self.active_task = asyncio.create_task(self._execute(item, self.approvals))
 
-    async def _execute(self, item: PendingMessage, approvals: ToolApprovals) -> None:
+    async def _execute(self, item: PendingMessage, approvals: ToolApprovals) -> AgentRunResult | None:
         successful = False
         terminal: dict[str, Any] | None = None
 
@@ -294,8 +313,11 @@ class SessionController:
                 on_stream_ready=ready,
             )
             successful = result.error is None
+            return result
         except asyncio.CancelledError:
             terminal = {"type": "cancelled", "session_id": self.session_id}
+            if item.request._scheduled:
+                raise
         except Exception as exc:
             terminal = {
                 "type": "error",
@@ -306,6 +328,8 @@ class SessionController:
         finally:
             approvals.clear()
             async with self._lock:
+                if item.request._scheduled and item in self.pending:
+                    self.pending.remove(item)
                 if not successful:
                     self._paused = True
                 if not self._closing:
@@ -359,8 +383,10 @@ class SessionController:
                 await handler.decide(approval_id, approved)
                 return
 
-    async def cancel(self) -> None:
+    async def cancel(self, *, message_id: str | None = None) -> None:
         async with self._lock:
+            if message_id and (not self.active_request or self.active_request.message_id != message_id):
+                return
             self._paused = True
             task = self.active_task
             if task is None:
@@ -374,6 +400,8 @@ class SessionController:
                 await self._restore_unconsumed()
                 if self.approvals:
                     self.approvals.clear()
+                if self.active_request and self.active_request._scheduled:
+                    self.pending = [p for p in self.pending if p.request is not self.active_request]
                 self.active_task = self.active_stream = self.active_request = None
                 self.approvals = None
                 self._started_at = None

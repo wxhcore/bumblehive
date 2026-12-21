@@ -18,6 +18,8 @@ _AUTO_APPROVE = {
     "sub_agent",
     "send_message",
     "ask_user",
+    "schedule_view",
+    "schedule_list",
 }
 
 
@@ -72,7 +74,7 @@ class ToolApprovals:
         self,
         session_id: str,
         send: SendFrame,
-        mode: Literal["request", "full_access"] = "request",
+        mode: Literal["request", "never", "full_access"] = "request",
         *,
         worker_session_id: str | None = None,
         worker_title: str | None = None,
@@ -112,6 +114,13 @@ class ToolApprovals:
         details = approval_details(request)
         if details is None:
             return ToolApprovalDecision.approve()
+
+        if self.mode == "never":
+            return ToolApprovalDecision.reject(
+                "Unattended execution cannot request approval for this action. "
+                "Try an allowed alternative. If permission still prevents completing "
+                "the task, start the final response with [NEEDS_ATTENTION] and explain why."
+            )
 
         approval_id = uuid4().hex
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()

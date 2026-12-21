@@ -47,6 +47,9 @@ class SessionReader:
     ) -> str:
         return await asyncio.to_thread(self._create, workspace, None, None)
 
+    async def create_scheduled(self, workspace: Path, title: str) -> str:
+        return await asyncio.to_thread(self._create, workspace, title, None)
+
     async def role(self, session_id: str) -> AgentRole:
         return await asyncio.to_thread(self._role, session_id)
 

@@ -23,6 +23,7 @@ from openai import AsyncOpenAI
 
 from .config_defaults import apply_config_defaults
 from .chat.session import SessionController
+from .schedules.tools import register_schedule_tools
 from .chat.ask_user import register_ask_user_tool
 from .logging_utils import elapsed_since, safe_log_value
 from .session_reader import SessionReader
@@ -67,10 +68,16 @@ class RuntimeService:
         self._openai_client_factory = openai_client_factory or AsyncOpenAI
         self._tool_manager_factory = tool_manager_factory
         self._runtime: BumblehiveRuntime | None = None
+        self.schedules = None
         self._active_runs = 0
         self._lock = asyncio.Lock()
         self._session_controllers: dict[str, SessionController] = {}
         self.subagents = SubagentTasks(self.lease, self.notify_session, self.get_session_controller)
+
+    def release_controller(self, controller: SessionController) -> None:
+        key = controller.session_id
+        if controller.disposable and self._session_controllers.get(key) is controller:
+            del self._session_controllers[key]
 
     async def notify_session(self, session_id: str, message_id: str, content: str) -> bool:
         controller = self._session_controllers.get(session_id)
@@ -477,6 +484,8 @@ class RuntimeService:
             await runtime.initialize_tools()
             register_subagent_tool(runtime, self._session_reader, self.subagents)
             register_ask_user_tool(runtime, self._session_controllers.get)
+            if self.schedules:
+                register_schedule_tools(runtime, self.schedules)
         except BaseException:
             await runtime.close()
             raise

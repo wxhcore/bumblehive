@@ -101,10 +101,11 @@ async def stream_turn(
         async with lease() as runtime:
             observer = RunEventForwarder(send, runtime)
             with observe_subagents(observer):
+                config = role_config(runtime, request.config, "scheduled" if request._scheduled else role)
                 stream = runtime.stream(
                     request.content,
                     session_id=session_id,
-                    config=role_config(runtime, request.config, role),
+                    config=config,
                     approval_handler=approvals,
                     hooks=capture_tool_call,
                 )
