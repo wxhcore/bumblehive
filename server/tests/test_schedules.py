@@ -406,7 +406,7 @@ async def test_invalid_workspace_and_model_error(tmp_path, monkeypatch):
     await asyncio.gather(*s.work)
     record = s.history(key)[0]
     assert record.status == "failed" and record.session_id
-    assert "secret" not in s.store.path.read_text()
+    assert "secret" not in s.store.path.read_text(encoding="utf-8")
     await s.close()
 
 
