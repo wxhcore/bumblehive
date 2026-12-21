@@ -4,6 +4,19 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { server } from "../helpers/vite.mjs";
 
+test("scheduled turns prevent queueing but keep the stop action available", async () => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const html = renderToStaticMarkup(createElement(Composer, {
+    scheduled: true, isStreaming: true, disabled: false, isStopping: false,
+    modeLocked: true, superMode: false, approvalMode: "request", model: "model",
+    models: [], value: "保留草稿", modelSwitchDisabled: true,
+  }));
+  assert.match(html, /<textarea[^>]*disabled[^>]*定时任务正在运行/);
+  assert.doesNotMatch(html, /排队发送/);
+  assert.match(html, /<button[^>]*aria-label="停止运行"/);
+  assert.doesNotMatch(html, /<button[^>]*disabled[^>]*aria-label="停止运行"/);
+});
+
 test("approval replaces composer input and toolbar while keeping questions and queued messages", async () => {
   const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
   const props = {

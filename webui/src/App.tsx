@@ -1,4 +1,5 @@
 import { SchedulesView } from "./components/SchedulesView";
+import { ServerSocket } from "./api/chat-socket";
 import { readApprovalMode, writeApprovalMode } from "./lib/approval-mode";
 import type { ApprovalMode } from "./types/api";
 import {
@@ -142,9 +143,9 @@ export default function App() {
     displaySession,
     forgetSessions,
     getSessionMessages,
-    isSessionRunning,
+    isSessionRunning: isChatRunning,
     messages,
-    runningSessionIds,
+    runningSessionIds: chatRunningIds,
     backgroundSessionIds,
     setCachedSessionMessages,
     startRun,
@@ -163,6 +164,10 @@ export default function App() {
       void loadSessions().catch(() => notify("会话列表刷新失败"));
     },
   });
+  const [scheduledIds, setScheduledIds] = useState<ReadonlySet<string>>(() => new Set());
+  const runningSessionIds = useMemo(() => scheduledIds.size
+    ? new Set([...chatRunningIds, ...scheduledIds]) : chatRunningIds, [chatRunningIds, scheduledIds]);
+  const isSessionRunning = (id: string) => isChatRunning(id) || scheduledIds.has(id);
   const {
     load: loadAvailableModels,
     select: selectModel,
@@ -215,6 +220,20 @@ export default function App() {
         setShowSettings(!isProviderConfigured(loadedSettings));
       },
     });
+
+  useEffect(() => {
+    if (bootstrapStatus !== "ready" || !window.__TAURI_INTERNALS__) return;
+    const activity = new ServerSocket<{ type: "ready"; running: string[] }>("/api/v1/schedules/activity", {
+      onFrame: ({ running }) => {
+        setScheduledIds(new Set(running));
+        void loadSessions().catch(() => notify("会话列表刷新失败"));
+      },
+      // Keep the last snapshot until the socket reconnects and supplies a fresh one.
+      onDisconnect: () => {},
+    });
+    void activity.connect().catch(() => undefined);
+    return () => activity.close();
+  }, [bootstrapStatus, loadSessions, notify]);
 
   useEffect(() => {
     writeWorkspaceRegistry(workspaceRegistry);
@@ -334,7 +353,8 @@ export default function App() {
       setShowSettings(false);
       return;
     }
-    if (isSessionRunning(sessionId) || pendingSessionInfo.has(sessionId)) {
+    // A scheduled session can be running before this window has opened its chat socket.
+    if (isChatRunning(sessionId) || pendingSessionInfo.has(sessionId)) {
       const workspace = workspaceForSession(sessionId);
       if (workspace) {
         rememberWorkspace(workspace);
@@ -816,6 +836,7 @@ export default function App() {
                   superMode={Boolean(selectedSession?.super_mode)}
                   isWorker={isWorker}
                   modeLocked={branchRunning}
+                  scheduled={Boolean(activeSessionId && scheduledIds.has(activeSessionId))}
                   onSelectMode={selectAgentMode}
                   questionSlot={questions.length > 0 ? (
                     <div className="question-cards" aria-label="用户提问">

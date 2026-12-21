@@ -265,6 +265,44 @@ async def test_full_access_and_manual_pause(tmp_path):
     await s.close()
 
 
+def test_desktop_schedule_activity_tracks_sessions_and_reconnects(tmp_path, monkeypatch):
+    release = asyncio.Event()
+
+    async def run(*args, **kwargs):
+        await asyncio.wait_for(release.wait(), timeout=5)
+        return await success()
+
+    monkeypatch.setattr("bumblehive_server.chat.session.stream_turn", run)
+    reader = SessionReader(tmp_path / "sessions")
+    runtime = RuntimeService(tmp_path / "config.json", session_reader=reader)
+    app = create_app(runtime_service=runtime, session_reader=reader, scheduling=True)
+    credentials = Credentials(tmp_path)
+    desktop_app(app, credentials, ["tauri://localhost"])
+    with TestClient(app) as client:
+        url = BASE + "/activity"
+        with pytest.raises(WebSocketDisconnect), client.websocket_connect(url):
+            pass
+        protocols = ["bumblehive", credentials.tokens[0]]
+        client.headers["Authorization"] = "Bearer " + credentials.tokens[0]
+        with client.websocket_connect(url, subprotocols=protocols) as socket:
+            assert socket.receive_json() == {"type": "ready", "running": []}
+            plan = client.post(BASE, json=sample(tmp_path).model_dump(mode="json")).json()
+            path = BASE + "/" + plan["id"]
+            assert client.post(path + "/run").status_code == 202
+            snapshot = socket.receive_json()
+            sid, = snapshot["running"]
+            sessions = client.get("/api/v1/sessions").json()["sessions"]
+            assert sessions[0]["session_id"] == sid
+            assert sessions[0]["title"] == plan["name"]
+            assert sessions[0]["super_mode"] is False
+        with client.websocket_connect(url, subprotocols=protocols) as socket:
+            assert socket.receive_json() == snapshot
+            client.portal.call(release.set)
+            assert socket.receive_json()["running"] == []
+            assert client.get(path).json()["last_run"]["status"] == "succeeded"
+        assert not app.state.schedules.session_changes
+
+
 def test_desktop_auth_and_schedule_api(tmp_path):
     reader = SessionReader(tmp_path / "sessions")
     config = tmp_path / "config.json"

@@ -1,6 +1,8 @@
+import asyncio
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+import anyio
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 
 from ..schemas import Once, ScheduleChange, ScheduleInput, ScheduleRule
 from ..schedules.service import ScheduleConflict, ScheduleService
@@ -26,6 +28,35 @@ async def scheduler(request: Request):
 
 Service = Annotated[ScheduleService, Depends(scheduler)]
 router = APIRouter(prefix="/api/v1/schedules", tags=["schedules"])
+
+
+@router.websocket("/activity")
+async def activity(socket: WebSocket):
+    """Send the current set on connection and on each change, including after reconnects."""
+    service: ScheduleService | None = socket.app.state.schedules
+    if not service or not socket.scope.get("desktop"):
+        await socket.close(code=1008)
+        return
+    await socket.accept(subprotocol="bumblehive")
+    changed = asyncio.Event()
+    service.session_changes.add(changed)
+
+    async def publish():
+        try:
+            while True:
+                changed.clear()
+                await socket.send_json({"type": "ready", "running": sorted(service.active_sessions)})
+                await changed.wait()
+        except WebSocketDisconnect:
+            pass
+
+    try:
+        async with anyio.create_task_group() as group:
+            group.start_soon(publish)
+            await socket.receive()  # Read-only stream. A disconnect also wakes this waiter.
+            group.cancel_scope.cancel()
+    finally:
+        service.session_changes.discard(changed)
 
 
 @router.get("")

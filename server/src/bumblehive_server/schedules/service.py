@@ -48,6 +48,8 @@ class ScheduleService:
         self.lock = asyncio.Lock()
         self.wake = asyncio.Event()
         self.work: set[asyncio.Task] = set()
+        self.active_sessions: set[str] = set()
+        self.session_changes: set[asyncio.Event] = set()
         self.ticker: asyncio.Task | None = None
         self.state = Snapshot(schema_version=1)
         self.error: str | None = None
@@ -297,9 +299,18 @@ class ScheduleService:
                     await self._commit(state)
                     return
 
+    def _session_running(self, session_id: str, running: bool):
+        if running:
+            self.active_sessions.add(session_id)
+        else:
+            self.active_sessions.discard(session_id)
+        for changed in self.session_changes:
+            changed.set()
+
     async def _execute(self, plan: Plan, run_id: str):
         status, error, summary = "failed", None, ""
         controller = None
+        sid = None
         try:
             path = Path(plan.workspace)
             if not path.is_dir() or path.resolve() != path:
@@ -319,6 +330,7 @@ class ScheduleService:
             )
             async with asyncio.timeout(self.timeout):
                 task = await controller.submit_scheduled(request)
+                self._session_running(sid, True)
                 result = await asyncio.shield(task)
             if result is None or result.error:
                 error = "执行失败，请查看会话中的错误信息"
@@ -354,3 +366,6 @@ class ScheduleService:
                 )
             except ScheduleConflict:
                 logger.exception("could not save schedule result")
+            finally:
+                if sid:
+                    self._session_running(sid, False)

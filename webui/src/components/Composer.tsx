@@ -32,6 +32,7 @@ interface ComposerProps {
   modelSwitching?: boolean;
   disabled: boolean;
   isStreaming: boolean;
+  scheduled?: boolean;
   isStopping: boolean;
   modelSwitchDisabled: boolean;
   onChange: (value: string) => void;
@@ -55,6 +56,7 @@ export const Composer = memo(function Composer({
   modelSwitching = false,
   disabled,
   isStreaming,
+  scheduled = false,
   isStopping,
   modelSwitchDisabled,
   onChange,
@@ -104,7 +106,7 @@ export const Composer = memo(function Composer({
   }, [hasApproval]);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (hasApproval || disabled || disconnected || isStopping) return;
+    if (hasApproval || disabled || scheduled || disconnected || isStopping) return;
     onSubmit();
   }
 
@@ -171,10 +173,11 @@ export const Composer = memo(function Composer({
             className="composer-input"
             ref={inputRef}
             value={value}
-            disabled={disabled}
+            disabled={disabled || scheduled}
             aria-label="输入任务"
             placeholder={
-              isStreaming ? "继续输入，提交后排队，也可选择引导…" : "随心输入"
+              scheduled ? "定时任务正在运行，结束后可继续对话" :
+                isStreaming ? "继续输入，提交后排队，也可选择引导…" : "随心输入"
             }
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
@@ -231,7 +234,7 @@ export const Composer = memo(function Composer({
                 <span className="chevron" aria-hidden="true" />
               </button>
             </div>
-            {isStreaming && value.trim() ? (
+            {isStreaming && !scheduled && value.trim() ? (
               <button className="queue-submit" type="submit" disabled={disabled || disconnected || isStopping}>
                 排队发送
               </button>
