@@ -1,22 +1,23 @@
+import { desktopToken } from "./desktop";
 import { WS_URL } from "./config";
 import { createMessageId } from "../lib/chat-events";
 import type { ApprovalMode, ChatFrame } from "../types/api";
 
-interface ChatSocketCallbacks {
-  onFrame: (frame: ChatFrame) => void | Promise<void>;
+interface SocketCallbacks<Frame> {
+  onFrame: (frame: Frame) => void | Promise<void>;
   onDisconnect: () => void;
 }
 
-export class ChatSocket {
-  private socket: WebSocket | null = null;
+export class ServerSocket<Frame extends { type: string }> {
+  protected socket: WebSocket | null = null;
   private connectPromise: Promise<void> | null = null;
   private closedByClient = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private dispatch = Promise.resolve();
 
   constructor(
-    private readonly sessionId: string,
-    private readonly callbacks: ChatSocketCallbacks,
+    private readonly path: string,
+    private readonly callbacks: SocketCallbacks<Frame>,
   ) {}
 
   get connected(): boolean {
@@ -28,17 +29,38 @@ export class ChatSocket {
     if (this.connected) return Promise.resolve();
 
     this.closedByClient = false;
-    this.connectPromise = new Promise((resolve, reject) => {
+    const handshake = typeof window !== "undefined" && window.__TAURI_INTERNALS__
+      ? desktopToken().then(token => this.open(token))
+      : this.open(null);
+    this.connectPromise = handshake.catch(error => {
+      this.connectPromise = null;
+      if (!this.closedByClient && !this.reconnectTimer) this.retry();
+      throw error;
+    });
+    return this.connectPromise;
+  }
+
+  private retry() {
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.closedByClient) void this.connect().catch(() => undefined);
+    }, 1000);
+  }
+
+  private open(token: string | null): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (this.closedByClient) return reject(new Error("聊天服务连接已关闭"));
       const socket = new WebSocket(
-        `${WS_URL}/ws/v1/chat/${encodeURIComponent(this.sessionId)}`,
+        WS_URL + this.path,
+        token ? ["bumblehive", token] : [],
       );
       let ready = false;
       this.socket = socket;
 
       socket.onmessage = (event) => {
-        let frame: ChatFrame;
+        let frame: Frame;
         try {
-          frame = JSON.parse(String(event.data)) as ChatFrame;
+          frame = JSON.parse(String(event.data)) as Frame;
         } catch {
           reject(new Error("服务端返回了无效消息"));
           socket.close();
@@ -66,19 +88,29 @@ export class ChatSocket {
         if (!ready) reject(new Error("聊天服务连接已关闭"));
         if (!this.closedByClient) {
           this.callbacks.onDisconnect();
-          this.reconnectTimer = setTimeout(() => {
-            this.reconnectTimer = null;
-            if (!this.closedByClient) void this.connect().catch(() => undefined);
-          }, 1000);
+          if (!this.reconnectTimer) this.retry();
         }
       };
     });
-
-    return this.connectPromise;
   }
 
   whenSynced(): Promise<void> {
     return this.dispatch;
+  }
+
+  close(): void {
+    this.closedByClient = true;
+    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.socket?.close();
+    this.socket = null;
+    this.connectPromise = null;
+  }
+}
+
+export class ChatSocket extends ServerSocket<ChatFrame> {
+  constructor(sessionId: string, callbacks: SocketCallbacks<ChatFrame>) {
+    super(`/ws/v1/chat/${encodeURIComponent(sessionId)}`, callbacks);
   }
 
   send(
@@ -139,12 +171,4 @@ export class ChatSocket {
     this.socket.send(JSON.stringify({ type: "cancel" }));
   }
 
-  close(): void {
-    this.closedByClient = true;
-    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = null;
-    this.socket?.close();
-    this.socket = null;
-    this.connectPromise = null;
-  }
 }

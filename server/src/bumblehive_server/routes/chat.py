@@ -34,7 +34,10 @@ async def chat(websocket: WebSocket, session_id: str) -> None:
         return
     connected_at = perf_counter()
     session_label = safe_log_value(session_id)
-    await websocket.accept()
+    if getattr(websocket, "scope", {}).get("desktop"):
+        await websocket.accept(subprotocol="bumblehive")
+    else:
+        await websocket.accept()
     logger.info("[websocket] connected | session_id=%s", session_label)
     service: RuntimeService = websocket.app.state.runtime_service
     controller = service.get_session_controller(session_id)

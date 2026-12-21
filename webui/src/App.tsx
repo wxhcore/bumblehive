@@ -172,7 +172,7 @@ export default function App() {
     hasRunningSessions: runningSessionIds.size > 0,
     notify,
   });
-  const { retry: retryBootstrap, status: bootstrapStatus } =
+  const { retry: retryBootstrap, status: bootstrapStatus, failure: bootstrapFailure } =
     useServerBootstrap({
       onReady: (loadedSettings, loadedSessions) => {
         const currentWorkspace = loadedSettings.runtime.workspace?.trim();
@@ -770,7 +770,7 @@ export default function App() {
             {bootstrapStatus === "error" ? (
               <div className="connection-state">
                 <h1>无法连接桌面服务</h1>
-                <p>请确认 BumbleHive Server 已经启动</p>
+                <p>{bootstrapFailure || "请确认 BumbleHive Server 已经启动"}</p>
                 <button
                   className="primary-button"
                   type="button"

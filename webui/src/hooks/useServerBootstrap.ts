@@ -16,6 +16,7 @@ export function useServerBootstrap({
   onReady,
 }: UseServerBootstrapOptions) {
   const [status, setStatus] = useState<BootstrapStatus>("loading");
+  const [failure, setFailure] = useState("");
   const [attempt, setAttempt] = useState(0);
   const handleReady = useStableCallback(onReady);
 
@@ -25,15 +26,18 @@ export function useServerBootstrap({
     async function bootstrap() {
       setStatus("loading");
       let connected = false;
-      for (let index = 0; index < 12 && !cancelled; index += 1) {
+      const retries = window.__TAURI_INTERNALS__ ? 90 : 12;
+      for (let index = 0; index < retries && !cancelled; index += 1) {
         try {
           const health = await getHealth();
           if (health.status === "ok" && health.runtime === "ready") {
             connected = true;
             break;
           }
-        } catch {
-          // The Tauri sidecar may still be starting.
+        } catch (error) {
+          if (!cancelled && window.__TAURI_INTERNALS__) {
+            setFailure(typeof error === "string" ? error : error instanceof Error ? error.message : "");
+          }
         }
         await wait(500);
       }
@@ -66,5 +70,5 @@ export function useServerBootstrap({
     setAttempt((current) => current + 1);
   }, []);
 
-  return { retry, status };
+  return { retry, status, failure };
 }

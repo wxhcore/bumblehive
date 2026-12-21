@@ -4,10 +4,14 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from bumblehive.protocols.tool_approval import ToolApprovalRequest
 from bumblehive_server.agent_roles import role_config
+from bumblehive_server.app import create_app
 from bumblehive_server.chat.approval import ToolApprovals
+from bumblehive_server.desktop import Credentials, desktop_app
 from bumblehive_server.runtime_service import RuntimeService
 from bumblehive_server.schemas import (
     Daily,
@@ -21,6 +25,7 @@ from bumblehive_server.schedules.service import ScheduleConflict, ScheduleServic
 from bumblehive_server.schedules.timing import following
 from bumblehive_server.session_reader import SessionReader
 
+BASE = "/api/v1/schedules"
 START = datetime(2026, 1, 1, 8, tzinfo=UTC)
 
 
@@ -258,6 +263,50 @@ async def test_full_access_and_manual_pause(tmp_path):
     await s.update(key, ScheduleChange(active=False))
     assert s.get(key).status == "paused"
     await s.close()
+
+
+def test_desktop_auth_and_schedule_api(tmp_path):
+    reader = SessionReader(tmp_path / "sessions")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"runtime": {"workspace": str(tmp_path)}}))
+    runtime = RuntimeService(config, session_reader=reader)
+    app = create_app(runtime_service=runtime, session_reader=reader, scheduling=True)
+    credentials = Credentials(tmp_path)
+    desktop_app(app, credentials, ["tauri://localhost"])
+    with TestClient(app) as client:
+        assert client.get(BASE).status_code == 401
+        assert "token" not in client.get("/desktop/identity").json()
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect("/ws/v1/chat/test"),
+        ):
+            pass
+        with client.websocket_connect(
+            "/ws/v1/chat/test", subprotocols=["bumblehive", credentials.tokens[0]]
+        ) as socket:
+            assert socket.receive_json()["type"] == "ready"
+        client.headers["Authorization"] = "Bearer " + credentials.tokens[0]
+        assert (
+            client.get(BASE, headers={"Origin": "https://example.org"}).status_code
+            == 401
+        )
+        payload = sample(tmp_path).model_dump(mode="json")
+        assert (
+            client.post(BASE + "/preview", json=payload["schedule"]).status_code == 200
+        )
+        assert (
+            client.post(BASE, json={**payload, "approval_mode": "request"}).status_code
+            == 422
+        )
+        assert client.get(BASE + "/not-found").status_code == 404
+        plan = client.post(BASE, json=payload).json()
+        assert plan["status"] == "active" and plan["next_run_at_utc"]
+        path = BASE + "/" + plan["id"]
+        updated = client.put(path, json={"name": "new"}).json()
+        assert plan["next_run_at_utc"] == updated["next_run_at_utc"]
+        assert client.get(BASE).json()["plans"][0]["name"] == "new"
+        assert client.delete(path).json()["deleted"]
+        assert client.get(BASE).json()["plans"] == []
 
 
 @pytest.mark.asyncio
