@@ -773,7 +773,9 @@ async def test_worker_write_after_router_finishes(delegation, monkeypatch, appro
         user = next(m["content"] for m in request.messages if m["role"] == "user")
         names = {tool["function"]["name"] for tool in request.tools}
         if not user.startswith("CHILD:"):
-            assert names == {"sub_agent", "send_message", "ask_user", "read_file", "grep", "list_dir", "find_files"}
+            assert names == {
+                "sub_agent", "send_message", "ask_user", "read_file", "grep", "list_dir", "find_files", "present",
+            }
             return await generate(request)
         assert {"exec", "write_file", "send_message"} <= names
         assert not {"sub_agent", "ask_user"} & names
@@ -936,3 +938,82 @@ async def test_role_change_on_same_session_controls_discovery_and_dispatch(deleg
     assert not await reader.descendant_ids(root)
     results = [m["content"] for m in (await reader.get(root)).messages if m["role"] == "tool"]
     assert len(results) == 3 and all("not exposed" in result for result in results)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["single", "router", "scheduled"])
+async def test_present_stream_and_reopen(delegation, monkeypatch, mode):
+    service, provider, reader, workspace = delegation
+    (workspace / "output.txt").write_bytes(b"ok")
+    session_id = await reader.create(workspace)
+    if mode == "router":
+        await service.set_super_mode(reader, session_id, True)
+
+    async def deliver(request):
+        assert "present" in {tool["function"]["name"] for tool in request.tools}
+        if request.messages[-1]["role"] == "tool":
+            return ModelResponse(content="已交付")
+        return ModelResponse(None, [ToolCall("handoff", "present", {
+            "files": [{"path": "output.txt"}],
+        })], "tool_calls")
+
+    monkeypatch.setattr(provider, "generate", deliver)
+    controller = service.get_session_controller(session_id)
+    queue, _ = controller.subscribe()
+    request = ChatRequest(content="交付文件", approval_mode="never",
+                          config={"runtime": {"workspace": str(workspace)}})
+    if mode == "scheduled":
+        await controller.submit_scheduled(request)
+    else:
+        await controller.submit(request)
+    expected = [{"path": "output.txt", "size": 2}]
+    async with asyncio.timeout(5):
+        while True:
+            frame = await queue.get()
+            if frame.get("kind") == "tool.call.finished":
+                assert frame["payload"]["tool_result"]["detail"] == {"kind": "present", "files": expected}
+                break
+            assert frame["type"] not in {"error", "result"}
+    await receive(queue, "result", session_id)
+    messages = (await reader.get(session_id)).messages
+    result = next(m for m in messages if m["role"] == "tool")
+    assert result["name"] == "present" and result["tool_call_id"] == "handoff"
+    assert json.loads(result["content"])["files"] == expected
+
+
+@pytest.mark.asyncio
+async def test_only_router_presents_completed_worker_files(delegation, monkeypatch):
+    _, provider, reader, workspace = delegation
+    generate = provider.generate
+    release = [asyncio.Event(), asyncio.Event()]
+    paths = ["part-0.txt", "part-1.txt"]
+
+    async def generate_result(request):
+        users = [m["content"] for m in request.messages if m["role"] == "user"]
+        last = request.messages[-1]
+        if users[0].startswith("CHILD:"):
+            assert "present" not in {tool["function"]["name"] for tool in request.tools}
+            index = int(users[0].splitlines()[0][-1])
+            await release[index].wait()
+            if last["role"] == "tool":
+                return ModelResponse(content=f"Completed {paths[index]}")
+            return ModelResponse(None, [ToolCall(f"write-{index}", "write_file", {
+                "path": paths[index], "content": "done",
+            })], "tool_calls")
+        if last.get("name") == "present":
+            return ModelResponse(content="Both files are ready")
+        if all(any(f"Completed {path}" in text for text in users) for path in paths):
+            return ModelResponse(None, [ToolCall("final-files", "present", {
+                "files": [{"path": path} for path in paths],
+            })], "tool_calls")
+        return await generate(request)
+
+    monkeypatch.setattr(provider, "generate", generate_result)
+    root, _, queue, _ = await begin(delegation, "parts", 2, workspace=workspace)
+    await receive(queue, "result", root)
+    for gate in release:
+        gate.set()
+        await receive(queue, "result", root)
+    delivered = [m for m in (await reader.get(root)).messages if m.get("name") == "present"]
+    assert len(delivered) == 1
+    assert json.loads(delivered[0]["content"])["files"] == [{"path": p, "size": 4} for p in paths]

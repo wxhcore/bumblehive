@@ -6,7 +6,7 @@ from time import perf_counter
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routes import chat, health, schedules, sessions, settings
+from .routes import chat, deliveries, health, schedules, sessions, settings
 from .logging_utils import elapsed_since
 from .runtime_service import RuntimeService
 from .schedules.service import ScheduleService
@@ -100,6 +100,7 @@ def create_app(
     application.include_router(health.router)
     application.include_router(settings.router)
     application.include_router(sessions.router)
+    application.include_router(deliveries.router)
     application.include_router(chat.router)
     return application
 

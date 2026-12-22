@@ -19,6 +19,8 @@ def tool_detail(
     *,
     file_changes: Any = None,
 ) -> dict[str, Any] | None:
+    if name == "present" and not document.get("error") and isinstance(document.get("files"), list):
+        return {"kind": "present", "files": document["files"]}
     if name == "list_exec_sessions":
         return _exec_sessions_tool_detail(document)
     if name in _SHELL_TOOLS:

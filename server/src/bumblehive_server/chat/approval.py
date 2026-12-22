@@ -10,6 +10,7 @@ from bumblehive.protocols.tool_approval import ToolApprovalDecision, ToolApprova
 
 SendFrame = Callable[[dict[str, Any]], Awaitable[None]]
 _AUTO_APPROVE = {
+    "present",
     "read_file",
     "list_dir",
     "find_files",

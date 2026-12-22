@@ -6,10 +6,12 @@ from bumblehive import BumblehiveRuntime
 from bumblehive.agent.context.builder import load_prompt
 
 AgentRole = Literal["single", "router", "worker", "scheduled"]
-_ROUTER_TOOLS = {"read_file", "list_dir", "find_files", "grep", "ask_user", "sub_agent", "send_message"}
+_ROUTER_TOOLS = {
+    "read_file", "list_dir", "find_files", "grep", "ask_user", "sub_agent", "send_message", "present",
+}
 _EXCLUDED_TOOLS = {
     "single": {"sub_agent", "send_message"},
-    "worker": {"sub_agent", "ask_user"},
+    "worker": {"sub_agent", "ask_user", "present"},
     "scheduled": {"sub_agent", "send_message", "ask_user"},
 }
 _ROLE_INSTRUCTIONS = {
@@ -83,7 +85,24 @@ def role_config(
         selection = registered
     enabled = [name for name in selection if name in allowed]
     agent["tool_names"] = _role_tool_names(enabled, role, delegated=delegated)
-    instructions = _ROLE_INSTRUCTIONS.get(role)
+    instructions = _ROLE_INSTRUCTIONS.get(role, "")
+    if "present" in agent["tool_names"]:
+        instructions += (
+            "\n\nUse `present` before your final reply whenever the user wants a file, "
+            "whether newly created, updated or already available. Saving it or mentioning its path "
+            "does not deliver it. Skip this for answers and project changes with no file to hand back."
+        )
+        if role == "router":
+            instructions += (
+                " Wait for all required assignments, including verification, to finish. "
+                "Call `present` once with the requested outputs from final worker reports, "
+                "never in a progress update."
+            )
+    if role == "worker" and delegated:
+        instructions += (
+            " For each file you hand back to the parent, include its exact workspace-relative path "
+            "and what you verified in your final report."
+        )
     if role == "router":
         worker_tools = _role_tool_names(enabled, "worker", delegated=True)
         instructions += "\n\nTools available to a delegated worker this turn: " + (", ".join(worker_tools) or "none")
@@ -96,5 +115,5 @@ def role_config(
         )
     if instructions:
         base = agent.get("instructions", runtime.config.agent.instructions) or load_prompt("agent_instructions.md")
-        agent["instructions"] = base + "\n\n" + instructions
+        agent["instructions"] = base + "\n\n" + instructions.lstrip()
     return {**config, "agent": agent}

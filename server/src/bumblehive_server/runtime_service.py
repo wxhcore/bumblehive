@@ -22,6 +22,7 @@ from bumblehive.skills import SkillLoadResult
 from openai import AsyncOpenAI
 
 from .config_defaults import apply_config_defaults
+from .deliveries import register_present_tool
 from .chat.session import SessionController
 from .schedules.tools import register_schedule_tools
 from .chat.ask_user import register_ask_user_tool
@@ -470,7 +471,19 @@ class RuntimeService:
     def _load_config(self) -> BumblehiveConfig:
         if not self.config_path.exists():
             return BumblehiveConfig.from_mapping(apply_config_defaults({}))
-        loaded = BumblehiveConfig.from_json_file(self.config_path)
+        if self.config_path.suffix.lower() != ".json":
+            raise ValueError("Bumblehive config files must be JSON files")
+        with self.config_path.open(encoding="utf-8") as file:
+            data = json.load(file)
+        if not isinstance(data, dict):
+            raise TypeError("Bumblehive JSON config must contain an object")
+        agent = data.get("agent")
+        if isinstance(agent, dict) and "tool_selection_version" not in agent:
+            # Older desktop selections predate present. Preserve an explicit "disable all".
+            names = agent.get("tool_names")
+            if isinstance(names, list) and names and "present" not in names:
+                names.append("present")
+        loaded = BumblehiveConfig.from_mapping(data)
         return BumblehiveConfig.from_mapping(
             apply_config_defaults(loaded.to_dict())
         )
@@ -484,6 +497,7 @@ class RuntimeService:
             await runtime.initialize_tools()
             register_subagent_tool(runtime, self._session_reader, self.subagents)
             register_ask_user_tool(runtime, self._session_controllers.get)
+            register_present_tool(runtime)
             if self.schedules:
                 register_schedule_tools(runtime, self.schedules)
         except BaseException:
@@ -502,7 +516,10 @@ class RuntimeService:
                     os.chmod(temporary, 0o600)
                 except OSError:
                     pass
-                json.dump(asdict(config), file, ensure_ascii=False, indent=2)
+                data = asdict(config)
+                if config.agent.tool_names is not None:
+                    data["agent"]["tool_selection_version"] = 1
+                json.dump(data, file, ensure_ascii=False, indent=2)
                 file.write("\n")
             os.replace(temporary, self.config_path)
         except Exception:

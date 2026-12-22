@@ -84,6 +84,9 @@ class Credentials:
 
 
 def desktop_app(app, credentials, origins):
+    from .routes.deliveries import desktop_router
+
+    app.include_router(desktop_router)
     app.add_middleware(DesktopAuth, credentials=credentials, origins=origins)
     original = app.router.lifespan_context
 

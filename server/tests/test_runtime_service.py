@@ -1021,7 +1021,7 @@ async def test_subagent_tool_runs_a_worker_session(tmp_path) -> None:
         "_bumblehive_ui": {"content": "Inspect the project", "message_id": "child-session"},
     }]
     assert call["config"]["runtime"]["workspace"] == str(workspace.resolve())
-    assert set(call["config"]["agent"]["tool_names"]) == set(runtime.tools.tool_names) - {"sub_agent", "ask_user"}
+    assert set(call["config"]["agent"]["tool_names"]) == set(runtime.tools.tool_names) - {"sub_agent", "ask_user", "present"}
     assert "assigned task" in call["config"]["agent"]["instructions"]
 
     result = await asyncio.wait_for(tool_task, 1)
