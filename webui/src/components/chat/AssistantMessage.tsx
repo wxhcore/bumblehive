@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { AssistantIteration, UiMessage } from "../../types/api";
 import { Icon } from "../Icon";
 import { ReasoningBlock, StreamedMarkdown } from "./MarkdownContent";
+import { DeliveryCards } from "../deliveries/DeliveryCards";
 import { WorkerReportRow } from "../SubAgentActivity";
 import { consolidateShellIterations, ToolSteps } from "./ToolActivityList";
 
@@ -328,6 +329,7 @@ export const MessageView = memo(function MessageView({
               />
             );
           })}
+          {!active && <DeliveryCards iterations={iterations} />}
           {message.modelError && <ModelErrorNotice error={message.modelError} />}
           {waiting ? (
             <div className="message-content">

@@ -1,6 +1,7 @@
 import type {
   MutationFileChange,
   MutationToolDetail,
+  PresentedFile,
   ReadToolDetail,
   ShellSessionSummary,
   ShellSessionsToolDetail,
@@ -312,11 +313,24 @@ function readDetail(document: Record<string, unknown>): ReadToolDetail {
   };
 }
 
+function presentDetail(document: Record<string, unknown>): ToolActivityDetail | undefined {
+  if (document.error || !Array.isArray(document.files)) return undefined;
+  const files: PresentedFile[] = [];
+  for (const item of document.files) {
+    const file = asRecord(item);
+    // Do not filter invalid entries and shift the indices used by the file API.
+    if (typeof file?.path !== "string" || !file.path || typeof file.size !== "number") return undefined;
+    files.push({ path: file.path, size: file.size, description: stringValue(file, "description") });
+  }
+  return { kind: "present", files };
+}
+
 export function parseToolActivityDetail(
   value: unknown,
 ): ToolActivityDetail | undefined {
   const document = parseDocument(value);
   if (!document) return undefined;
+  if (document.kind === "present") return presentDetail(document);
   if (document.kind === "shell") return shellDetail(document);
   if (document.kind === "shellSessions") {
     return shellSessionsDetail(document);
@@ -332,6 +346,7 @@ export function detailFromStoredToolResult(
 ): ToolActivityDetail | undefined {
   const document = parseDocument(value);
   if (!document) return undefined;
+  if (name === "present") return presentDetail(document);
   if (SHELL_TOOLS.has(name)) return shellDetail(document);
   if (name === SHELL_SESSIONS_TOOL) return shellSessionsDetail(document);
   if (MUTATION_TOOLS.has(name)) return mutationDetail(document);

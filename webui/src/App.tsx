@@ -18,6 +18,7 @@ import {
 } from "./api/http";
 import { ActivityRail } from "./components/ActivityRail";
 import { ChatView } from "./components/ChatView";
+import { DeliveryLayout } from "./components/deliveries/DeliveryCards";
 import { ApprovalCard } from "./components/ApprovalCard";
 import { QuestionCard } from "./components/QuestionCard";
 import { Composer } from "./components/Composer";
@@ -795,9 +796,12 @@ export default function App() {
             {...sidebar.resizerProps}
           />
 
-          <section
-            className={`main-panel${messages.length ? " chat-active" : ""}`}
+          <DeliveryLayout
+            sessionId={activeSessionId}
+            workspace={workspaceForSession(activeSessionId) ?? activeWorkspace}
+            notify={notify}
           >
+          <section className={`main-panel${messages.length ? " chat-active" : ""}`}>
             {loadingSessionId && <div className="session-loading" role="status">正在加载会话…</div>}
             {bootstrapStatus === "loading" ? (
               <div className="connection-state">
@@ -882,6 +886,7 @@ export default function App() {
               </>
             ) : null}
           </section>
+          </DeliveryLayout>
         </div>
         </div>
       </div>
