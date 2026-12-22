@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from inspect import isawaitable
 from typing import Any
+from uuid import uuid4
 
 from ..protocols import Message
 from ..protocols.errors import AgentError
@@ -388,7 +389,7 @@ class OpenAIChatCompletionsProvider(ModelProvider):
             tool_calls.append(
                 parse_tool_call(
                     {
-                        "id": buffer["id"] or f"call_{index}",
+                        "id": buffer["id"] or f"call_{uuid4().hex}",
                         "function": {
                             "name": buffer["name"],
                             "arguments": buffer["arguments"] or "{}",

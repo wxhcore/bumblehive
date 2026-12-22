@@ -307,8 +307,23 @@ async def test_stream_aggregates_content_reasoning_tools_and_usage() -> None:
     assert len(observed["tools"]) == 2
     assert result.content == "hello"
     assert result.reasoning_content == "think more"
+    assert result.tool_calls[0].id == "call_add"
     assert result.tool_calls[0].arguments == {"a": 1}
     assert result.usage["total_tokens"] == 15
+
+
+@pytest.mark.asyncio
+async def test_stream_generates_distinct_missing_tool_ids_across_responses() -> None:
+    chunk = _stream_chunk(tool_calls=[_tool_delta(name="add")], finish_reason="tool_calls")
+    completions = FakeCompletions(effects=[FakeStream([chunk]), FakeStream([chunk])])
+    provider = OpenAIChatCompletionsProvider(client=FakeClient(completions))
+    request = ModelRequest(messages=[{"role": "user", "content": "add"}], model="test-model")
+
+    first = await provider.generate_stream(request)
+    second = await provider.generate_stream(request)
+
+    assert first.tool_calls[0].id != second.tool_calls[0].id
+    assert all(result.tool_calls[0].id.startswith("call_") for result in (first, second))
 
 
 @pytest.mark.asyncio
