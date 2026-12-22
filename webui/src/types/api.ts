@@ -363,7 +363,14 @@ export interface ReadToolDetail {
   deduplicated?: boolean;
 }
 
+export interface PresentedFile {
+  path: string;
+  size: number;
+  description?: string;
+}
+
 export type ToolActivityDetail =
+  | { kind: "present"; files: PresentedFile[] }
   | ShellToolDetail
   | ShellSessionsToolDetail
   | MutationToolDetail
