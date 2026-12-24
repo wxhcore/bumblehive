@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { isMacOS } from "../lib/platform";
 import { workspaceKey, type KnownWorkspace } from "../lib/workspaces";
 import type { SessionSummary } from "../types/api";
 import { buildWorkspaceGroups } from "./sidebar/session-tree";
@@ -24,6 +25,7 @@ interface SidebarProps {
   onNewChat: () => void;
   onAddWorkspace: () => void;
   onNewChatInWorkspace: (workspace: string) => void;
+  onCopyPath: (workspace: string) => void;
   onRemoveWorkspace: (workspace: string) => void;
   onSelectSession: (sessionId: string) => void;
   onDeleteSession: (sessionId: string) => void;
@@ -45,13 +47,14 @@ export const Sidebar = memo(function Sidebar({
   onNewChat,
   onAddWorkspace,
   onNewChatInWorkspace,
+  onCopyPath,
   onRemoveWorkspace,
   onSelectSession,
   onDeleteSession,
 }: SidebarProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<
+  const [expandedWorkspaces, setExpandedWorkspaces] = useState<
     ReadonlySet<string>
   >(() => new Set());
   const [expandedSessionIds, setExpandedSessionIds] = useState<
@@ -94,12 +97,16 @@ export const Sidebar = memo(function Sidebar({
       id = parents.get(id);
     }
     if (ancestors.size) setExpandedSessionIds((current) => new Set([...current, ...ancestors]));
-    setCollapsedWorkspaces((current) => {
-      if (!current.has(workspaceKey(currentWorkspace))) return current;
-      const next = new Set(current); next.delete(workspaceKey(currentWorkspace)); return next;
-    });
     // Expand the selected path on navigation, not on every streamed list update.
   }, [activeSessionId]);
+
+  useEffect(() => {
+    if (!currentWorkspace) return;
+    const key = workspaceKey(currentWorkspace);
+    setExpandedWorkspaces((current) =>
+      current.has(key) ? current : new Set(current).add(key),
+    );
+  }, [currentWorkspace, activeSessionId]);
 
   const groups = useMemo(
     () => buildWorkspaceGroups(workspaces, sessions, pendingSessions, query),
@@ -108,7 +115,7 @@ export const Sidebar = memo(function Sidebar({
 
   function toggleWorkspace(key: string) {
     if (query.trim()) return;
-    setCollapsedWorkspaces((current) => {
+    setExpandedWorkspaces((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -146,10 +153,15 @@ export const Sidebar = memo(function Sidebar({
           className="nav-button"
           type="button"
           disabled={disabled}
-          onClick={onNewChat}
+          onClick={() => {
+            const key = workspaceKey(currentWorkspace);
+            if (!expandedWorkspaces.has(key)) toggleWorkspace(key);
+            onNewChat();
+          }}
         >
-          <Icon name="compose" />
-          <span>新聊天</span>
+          <Icon name="newChat" />
+          <span>新建对话</span>
+          <kbd aria-hidden="true">{isMacOS ? "⌘N" : "Ctrl+N"}</kbd>
         </button>
       </nav>
 
@@ -173,18 +185,23 @@ export const Sidebar = memo(function Sidebar({
             className="workspace-action project-add-workspace"
             type="button"
             disabled={disabled}
-            aria-label="添加工作空间"
-            title="添加工作空间"
+            aria-label="添加项目文件夹"
+            title="添加项目文件夹"
             onClick={onAddWorkspace}
           >
-            +
+            <Icon name="folderPlus" />
           </button>
         </div>
-        <div className="conversations">
+        <div
+          className="conversations"
+          onScroll={(event) => {
+            event.currentTarget.querySelector<HTMLElement>(".workspace-menu:popover-open")?.hidePopover();
+          }}
+        >
           {groups.map((group) => {
             const selected = workspaceKey(currentWorkspace) === group.key;
             const expanded =
-              searching || !collapsedWorkspaces.has(group.key);
+              searching || expandedWorkspaces.has(group.key);
             return (
               <WorkspaceSection
                 key={group.key}
@@ -200,7 +217,11 @@ export const Sidebar = memo(function Sidebar({
                 blockingSessionIds={blockingSessionIds}
                 onToggleWorkspace={toggleWorkspace}
                 onToggleSession={toggleSession}
-                onNewChat={onNewChatInWorkspace}
+                onNewChat={() => {
+                  if (!expanded) toggleWorkspace(group.key);
+                  onNewChatInWorkspace(group.path);
+                }}
+                onCopyPath={onCopyPath}
                 onRemove={onRemoveWorkspace}
                 onSelectSession={onSelectSession}
                 onDeleteSession={onDeleteSession}
@@ -209,7 +230,9 @@ export const Sidebar = memo(function Sidebar({
           })}
 
           {groups.length === 0 ? (
-            <div className="empty-sessions">没有匹配的项目或会话</div>
+            <div className="empty-sessions">
+              {searching ? "没有匹配的项目或会话" : "添加文件夹，开始新对话"}
+            </div>
           ) : null}
         </div>
       </section>

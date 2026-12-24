@@ -100,11 +100,6 @@
   padding: 0 20px;
 }
 
-.desktop-titlebar-icon {
-  flex: 0 0 auto;
-  pointer-events: none;
-}
-
 .desktop-titlebar-title {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -45,3 +45,11 @@ test("buildWorkspaceGroups nests children and preserves matching ancestors", () 
   assert.equal(groups[0].sessions[0].id, "parent");
   assert.equal(groups[0].sessions[0].children[0].id, "child");
 });
+
+test("a newly added project is searchable before its first conversation", () => {
+  const projects = [{ path: "/projects/产品设计", createdAt: 1 }];
+  const matches = sidebarTree.buildWorkspaceGroups(projects, [], [], "设计");
+  assert.equal(matches[0].label, "产品设计");
+  assert.deepEqual(matches[0].sessions, []);
+  assert.deepEqual(sidebarTree.buildWorkspaceGroups(projects, [], [], "其他"), []);
+});

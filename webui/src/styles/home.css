@@ -1,23 +1,91 @@
-.hero {
-  position: absolute;
-  inset: 0 0 calc(var(--composer-space, var(--composer-height)) + var(--composer-bottom));
+.main-panel:has(> .hero) {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px 32px;
+  padding-bottom: clamp(20px, 10vh, 90px);
+}
+
+.hero {
+  margin-bottom: clamp(20px, 5cqh, 38px);
   text-align: center;
 }
 
 .hero h1 {
-  max-width: 100%;
-  font-size: clamp(26px, 2.25vw, 32px);
-  font-weight: 400;
-  line-height: 1.5;
+  font-size: clamp(24px, 2.45vw, 30px);
+  font-weight: 500;
+  line-height: 1.4;
   letter-spacing: -.025em;
-  overflow-wrap: anywhere;
+  color: #141515;
 }
 
-.hero h1 span {
-  border-bottom: 1px dotted #a6aaa6;
+.hero + .composer {
+  position: relative;
+  inset: auto;
+  transform: none;
+  width: min(720px, max(81cqw, min(560px, 100cqw - 40px)));
+}
+
+.hero + .composer .composer-surface {
+  padding: 14px 14px 10px;
+  border-radius: 19px;
+  box-shadow: 0 3px 12px #0000000a, 0 1px 3px #00000004;
+}
+
+.hero + .composer .composer-surface:focus-within {
+  outline: none;
+  border-color: #b4b8b7;
+  box-shadow: 0 4px 18px #0000000e, 0 0 0 2px #777d790a;
+}
+
+.hero + .composer .composer-input {
+  min-height: clamp(54px, 12cqh, 80px);
+  font-size: 16px;
+}
+
+.hero + .composer .agent-mode {
+  border-radius: 9px;
+  margin-left: 6px;
+}
+
+.hero + .composer .agent-mode::before {
+  border-radius: 7px;
+}
+
+.hero + .composer :is(.workspace-button, .model-button):not(.full-access) {
+  color: var(--ink);
+}
+
+.hero + .composer .send-button {
+  width: 30px;
+  height: 30px;
+  background: #111;
+}
+
+.hero + .composer :is(.approval-mode-menu, .composer-model-dropdown) {
+  top: calc(100% + 16px);
+  bottom: auto;
+  max-height: min(300px, calc(50cqh - var(--composer-body-height) / 2 - 30px));
+}
+
+@container (max-height: 440px) {
+  .hero + .composer :is(.approval-mode-menu, .composer-model-dropdown) {
+    top: auto;
+    bottom: calc(100% + 10px);
+    max-height: 42cqh;
+  }
+}
+
+@container (max-height: 360px) {
+  .hero { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero {
+    animation: home-enter 200ms ease-out;
+  }
+
+  @keyframes home-enter {
+    from { opacity: .6; translate: 0 4px; }
+  }
 }

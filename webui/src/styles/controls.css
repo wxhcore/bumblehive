@@ -181,3 +181,25 @@
 .tooltip-bubble.right {
   transform: translateY(-50%);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell :is(.nav-button, .workspace-heading, .workspace-action, .workspace-menu button,
+    .conversation, .session-toggle, .rail-new-chat button, .composer-toolbar > .send-button,
+    .approval-mode-button, .model-button, .agent-mode label) {
+    transition: scale 200ms cubic-bezier(.22, 1.45, .5, 1),
+      background-color var(--feedback-time), color 100ms, opacity var(--feedback-time);
+  }
+
+  .app-shell :is(.nav-button, .workspace-heading, .workspace-menu button, .conversation,
+    .approval-mode-button, .model-button):enabled:active {
+    scale: .975;
+    transition-duration: 55ms;
+  }
+
+  .app-shell :is(.workspace-action, .session-toggle, .rail-new-chat button,
+    .composer-toolbar > .send-button):enabled:active,
+  .app-shell .agent-mode:enabled label:active {
+    scale: .9;
+    transition-duration: 55ms;
+  }
+}

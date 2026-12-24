@@ -172,7 +172,7 @@ export function buildWorkspaceGroups(
           const match = filterSessionTree(session, normalizedQuery);
           return match ? [match] : [];
         });
-    return matchingSessions.length
+    return workspaceMatches || matchingSessions.length
       ? [{ ...group, sessions: matchingSessions }]
       : [];
   });

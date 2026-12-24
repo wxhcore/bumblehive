@@ -1,5 +1,5 @@
 .brand {
-  padding: 2px 6px 16px;
+  padding: 5px 6px 23px;
 }
 
 .brand-lockup {
@@ -27,7 +27,18 @@
   text-align: left;
 }
 
-.nav-button, .workspace-heading-row, .workspace-action, .conversation, .session-toggle, .session-delete {
+.nav-button kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sidebar button:focus-visible {
+  outline-offset: -2px;
+}
+
+.nav-button, .workspace-heading-row, .workspace-action, .conversation-row, .conversation, .session-toggle, .session-delete {
   transition: background-color var(--feedback-time), color 100ms;
 }
 
@@ -101,7 +112,7 @@
 .conversations {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -119,8 +130,7 @@
   display: flex;
   align-items: center;
   height: 34px;
-  gap: 2px;
-  padding: 0 3px 0 9px;
+  padding: 0 2px;
   border-radius: 9px;
 }
 
@@ -137,9 +147,10 @@
 }
 
 .workspace-heading {
+  scroll-margin-block: 4px 44px;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -149,6 +160,10 @@
   background: transparent;
   text-align: left;
   font-size: 13px;
+}
+
+.workspace-heading svg {
+  flex: none;
 }
 
 .workspace-heading-label {
@@ -167,63 +182,84 @@
   transition: opacity 100ms;
 }
 
-.workspace-heading-row:hover .workspace-actions, .workspace-heading-row:focus-within .workspace-actions, .project-heading-row:hover .project-add-workspace, .project-heading-row:focus-within .project-add-workspace {
+.workspace-heading-row:is(:hover, :focus-within, :has([aria-current]), :has(:popover-open)) .workspace-actions {
   opacity: 1;
   pointer-events: auto;
 }
 
-.project-add-workspace {
-  opacity: 0;
-  pointer-events: none;
-}
-
 .workspace-action {
-  width: 22px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
-  color: var(--muted);
-  font-size: 18px;
-}
-
-.workspace-action:not(:disabled):hover {
-  background: #dfe3df;
   color: var(--ink);
 }
 
-.workspace-remove:not(:disabled):hover, .session-delete:not(:disabled):hover {
+.workspace-toggle {
+  width: 23px;
+  color: var(--muted);
+}
+
+.workspace-toggle svg {
+  transition: transform 170ms ease-out;
+}
+
+.workspace-toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.workspace-action:not(:disabled):hover,
+.workspace-actions:has(:popover-open) [popovertarget] {
+  background: #2527280e;
+}
+
+.workspace-heading-row:has(.workspace-heading:active),
+.workspace-action:not(:disabled):active {
+  background: var(--pressed-surface);
+}
+
+.workspace-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  min-width: 144px;
+  border: 1px solid var(--soft-line);
+  border-radius: 11px;
+  box-shadow: 0 6px 22px #00000014;
+  color: var(--ink);
+  background: var(--control-surface);
+}
+
+.workspace-menu button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  padding: 8px 10px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.workspace-menu button:not(:disabled):hover {
+  background: var(--hover-surface);
+}
+
+.workspace-menu .workspace-remove:not(:disabled):hover, .session-delete:not(:disabled):hover {
   color: #b23b30;
   background: #fbecea;
 }
 
-.sidebar-folder-icon {
-  position: relative;
-  width: 16px;
-  height: 12px;
-  flex: 0 0 auto;
-  border: 1.4px solid currentColor;
-  border-radius: 3px;
-  opacity: .8;
-}
-
-.sidebar-folder-icon::before {
-  content: "";
-  position: absolute;
-  top: -4px;
-  left: 1px;
-  width: 7px;
-  height: 4px;
-  border: 1.4px solid currentColor;
-  border-bottom: 0;
-  border-radius: 3px 3px 0 0;
-}
-
 .workspace-sessions {
   min-width: 0;
-  margin: 4px 0 3px 11px;
-  padding-left: 3px;
+  margin: 2px 0 6px 29px;
+  padding-left: 7px;
   border-left: 1px solid var(--soft-line);
 }
 
@@ -235,8 +271,6 @@
 .session-children {
   min-width: 0;
   margin-left: 14px;
-  padding-left: 2px;
-  border-left: 1px solid var(--soft-line);
 }
 
 .conversation-row {
@@ -263,11 +297,11 @@
 }
 
 .conversation-row.has-children .conversation {
-  padding-right: 78px;
+  padding-right: 76px;
 }
 
 .conversation-row.child-session .conversation {
-  padding-left: 28px;
+  padding-left: 30px;
 }
 
 .conversation-row:has(.conversation.active) {
@@ -409,4 +443,14 @@
   padding: 10px;
   color: var(--muted);
   font-size: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-sessions, .session-children, .workspace-menu:popover-open {
+    animation: sidebar-reveal 155ms ease-out;
+  }
+
+  @keyframes sidebar-reveal {
+    from { opacity: 0; translate: 0 -3px; }
+  }
 }

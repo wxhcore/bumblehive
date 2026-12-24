@@ -63,15 +63,12 @@
     padding-top: 12px;
   }
   .brand {
-    padding-bottom: 10px;
-  }
-  .project-tree {
-    margin-top: 14px;
+    padding-bottom: 16px;
   }
 }
 
 @media (pointer: coarse) {
-  .workspace-actions, .project-add-workspace, .session-delete {
+  .workspace-actions, .session-delete {
     opacity: 1;
     pointer-events: auto;
   }

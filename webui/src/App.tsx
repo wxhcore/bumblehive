@@ -490,7 +490,6 @@ export default function App() {
     if (workspaceKey(selectedWorkspace) === key) {
       setSelectedWorkspace(remaining[0]?.path ?? null);
     }
-    if (remaining.length === 0) setShowSettings(true);
     notify(`${workspaceLabel(workspace)} 已从侧栏移除`);
   }
 
@@ -660,6 +659,14 @@ export default function App() {
   const handleSidebarNewChatInWorkspace = useStableCallback(
     (workspace: string) => void newChat(workspace),
   );
+  const handleCopyWorkspacePath = useStableCallback(async (workspace: string) => {
+    try {
+      await navigator.clipboard.writeText(workspace);
+      notify("已复制项目路径");
+    } catch {
+      notify("复制项目路径失败");
+    }
+  });
   const handleSidebarRemoveWorkspace = useStableCallback(
     requestRemoveWorkspace,
   );
@@ -779,6 +786,7 @@ export default function App() {
             onNewChat={handleSidebarNewChat}
             onAddWorkspace={handleSidebarAddWorkspace}
             onNewChatInWorkspace={handleSidebarNewChatInWorkspace}
+            onCopyPath={handleCopyWorkspacePath}
             onRemoveWorkspace={handleSidebarRemoveWorkspace}
             onSelectSession={handleSidebarSelectSession}
             onDeleteSession={handleSidebarDeleteSession}
@@ -842,7 +850,7 @@ export default function App() {
                     isStreaming={isViewingRunningSession}
                   />
                 ) : (
-                  <HomeView workspace={activeWorkspace ? workspaceLabel(activeWorkspace) : null} />
+                  <HomeView />
                 )}
                 <Composer
                   superMode={Boolean(selectedSession?.super_mode)}
@@ -919,14 +927,13 @@ export default function App() {
 
       {removeWorkspacePath ? (
         <ConfirmDialog
-          title="移除工作空间？"
+          title="从侧栏移除项目？"
           titleId="removeWorkspaceTitle"
           confirmLabel="移除"
           onCancel={() => setRemoveWorkspacePath(null)}
           onConfirm={confirmRemoveWorkspace}
         >
-          “{workspaceLabel(removeWorkspacePath)}”将从侧栏移除。本地文件夹和
-          历史会话不会被删除；重新选择同一文件夹即可恢复。
+          移除“{workspaceLabel(removeWorkspacePath)}”后，本地文件夹和历史会话都会保留。重新添加该文件夹即可恢复。
         </ConfirmDialog>
       ) : null}
 

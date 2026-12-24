@@ -32,7 +32,6 @@ export function DesktopTitlebar({ title, collapsed, onToggleSidebar, nativeDrag,
       {!hideSidebarToggle && <Tooltip label={collapsed ? "展开侧栏" : "折叠侧栏"}><button type="button" className="titlebar-button" aria-label={collapsed ? "展开侧栏" : "折叠侧栏"} aria-expanded={!collapsed} aria-controls="projectSidebar" onClick={onToggleSidebar}><Icon name="panel" /></button></Tooltip>}
     </div>
     <div className="titlebar-drag-region" data-tauri-drag-region={nativeDrag || isWindowsDesktop || undefined} onPointerDown={(event) => { if (nativeDrag && event.button === 0) startWindowDrag(); }}>
-      {!hideSidebarToggle && <Icon className="desktop-titlebar-icon" name="folder" />}
       {title && <span className="desktop-titlebar-title">{title}</span>}
     </div>
     {isWindowsDesktop && <div className="window-caption-controls">

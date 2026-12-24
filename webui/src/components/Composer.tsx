@@ -94,8 +94,10 @@ export const Composer = memo(function Composer({
   useLayoutEffect(() => {
     const input = inputRef.current;
     if (!input) return;
+    input.style.minHeight = "0px";
     input.style.height = "0px";
     input.style.height = `${Math.min(180, Math.max(44, input.scrollHeight))}px`;
+    input.style.minHeight = "";
     input.style.overflowY = input.scrollHeight > 180 ? "auto" : "hidden";
   }, [value, hasApproval]);
   useLayoutEffect(() => { if (modelSwitchDisabled || disabled) setMenu(null); }, [modelSwitchDisabled, disabled]);
