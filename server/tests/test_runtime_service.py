@@ -3,6 +3,7 @@ import json
 import logging
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -49,6 +50,7 @@ class FakeRuntime:
     ) -> None:
         self.config = config
         self.tools = ToolManager()
+        self.tools.connect_mcp_server = AsyncMock(return_value=[])
         self.initialize_error = initialize_error
         self.initialize_calls = 0
         self.initialized = False
@@ -585,13 +587,14 @@ async def test_runtime_service_reloads_one_or_all_mcp_servers(tmp_path) -> None:
         calls.append(server_name)
         return [f"mcp_{server_name}_search"]
 
-    async def reload_all() -> list[str]:
-        calls.append("*")
-        return ["mcp_docs_search", "mcp_github_search"]
+    async def close_all() -> None:
+        calls.append("close")
 
     runtimes[0].tools = SimpleNamespace(
         reload_mcp_server=reload_one,
-        reload_mcp=reload_all,
+        close_mcp=close_all,
+        list_mcp_server_configs=lambda: [SimpleNamespace(name=n) for n in ("docs", "github")],
+        connect_mcp_server=reload_one,
     )
 
     assert await service.reload_mcp_servers("docs") == ["mcp_docs_search"]
@@ -599,7 +602,7 @@ async def test_runtime_service_reloads_one_or_all_mcp_servers(tmp_path) -> None:
         "mcp_docs_search",
         "mcp_github_search",
     ]
-    assert calls == ["docs", "*"]
+    assert calls == ["docs", "close", "docs", "github"]
 
     async with service.lease():
         with pytest.raises(RuntimeBusyError):

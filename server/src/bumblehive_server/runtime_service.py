@@ -19,6 +19,8 @@ from bumblehive import (
 from bumblehive.paths import get_workspace_path
 from bumblehive.protocols import MCPServerConfig
 from bumblehive.skills import SkillLoadResult
+from bumblehive.tools.adapters.mcp import MCPToolWrapper
+from bumblehive.tools.mcp.manager import mcp_tool_name
 from openai import AsyncOpenAI
 
 from .config_defaults import apply_config_defaults
@@ -27,6 +29,7 @@ from .chat.session import SessionController
 from .schedules.tools import register_schedule_tools
 from .chat.ask_user import register_ask_user_tool
 from .logging_utils import elapsed_since, safe_log_value
+from .mcp_settings import ManagedServer, connect_mcp_servers, split_mcp_settings
 from .session_reader import SessionReader
 from .skill_editor import EditedSkill, NewSkill, read_skill, skill_path, write_skill
 from .subagents import SubagentTasks, register_subagent_tool
@@ -70,6 +73,7 @@ class RuntimeService:
         self._openai_client_factory = openai_client_factory or AsyncOpenAI
         self._tool_manager_factory = tool_manager_factory
         self._runtime: BumblehiveRuntime | None = None
+        self._mcp_servers: tuple[ManagedServer, ...] = ()
         self.schedules = None
         self._active_runs = 0
         self._lock = asyncio.Lock()
@@ -255,24 +259,28 @@ class RuntimeService:
                 if self._active_runs:
                     raise RuntimeBusyError("runtime has active runs")
 
-                resolved_patch = _restore_masked_mcp_headers(
-                    current.config.to_dict(),
-                    patch,
-                )
-                merged = _merge_config_patch(
-                    current.config.to_dict(),
-                    resolved_patch,
-                )
-                config = BumblehiveConfig.from_mapping(
-                    apply_config_defaults(merged)
-                )
+                base = self._settings_data()
+                resolved_patch = _resolve_mcp_patch(base, patch, current.tools)
+                merged = _merge_config_patch(base, resolved_patch)
+                config, servers = split_mcp_settings(apply_config_defaults(merged))
+                # Selection changes affect subsequent turns only. Do not reconnect
+                # every MCP server when a user flips a single tool switch.
+                if (
+                    set(patch) == {"agent"}
+                    and isinstance(patch["agent"], Mapping)
+                    and set(patch["agent"]) == {"tool_names"}
+                ):
+                    self._write_config(config, servers)
+                    current.config = config
+                    return config
                 replacement = await self._create_ready_runtime(config)
                 try:
-                    self._write_config(config)
+                    self._write_config(config, servers)
                 except BaseException:
                     await replacement.close()
                     raise
                 self._runtime = replacement
+                self._mcp_servers = servers
 
             await current.close()
         except RuntimeBusyError:
@@ -304,7 +312,7 @@ class RuntimeService:
             runtime = self._runtime
             if runtime is None:
                 raise RuntimeNotStartedError("runtime is not started")
-            current_config = runtime.config.to_dict()
+            current_config = self._settings_data()
 
         resolved = _mcp_test_config(
             current_config,
@@ -341,7 +349,13 @@ class RuntimeService:
                 if self._active_runs:
                     raise RuntimeBusyError("runtime has active runs")
                 if server_name is None:
-                    registered = await runtime.tools.reload_mcp()
+                    await runtime.tools.close_mcp()
+                    registered = await connect_mcp_servers(runtime.tools)
+                elif any(
+                    item.config.name == server_name and not item.enabled
+                    for item in self._mcp_servers
+                ):
+                    registered = []
                 else:
                     registered = await runtime.tools.reload_mcp_server(
                         server_name
@@ -388,7 +402,7 @@ class RuntimeService:
         result = None if enabled and set(available).issubset(selected) else tuple(selected)
         if result != current:
             updated = replace(config, agent=replace(config.agent, skill_names=result))
-            self._write_config(updated)
+            self._write_config(updated, self._mcp_servers)
             runtime.config = updated
 
     async def skill_document(self, name: str) -> dict[str, str]:
@@ -428,7 +442,7 @@ class RuntimeService:
                 )
             except Exception:
                 if original is not runtime.config:
-                    self._write_config(original)
+                    self._write_config(original, self._mcp_servers)
                     runtime.config = original
                 raise
 
@@ -463,6 +477,11 @@ class RuntimeService:
             runtime = self._idle_runtime()
             return await asyncio.to_thread(runtime.skills.reload)
 
+    def _settings_data(self) -> dict[str, Any]:
+        data = self.config.to_dict()
+        data["mcp_servers"] = [item.to_dict() for item in self._mcp_servers]
+        return data
+
     def public_config(self) -> dict[str, Any]:
         data = self.config.to_dict()
         provider = data["provider"]
@@ -470,11 +489,12 @@ class RuntimeService:
         provider["api_key_configured"] = bool(api_key)
         data["mcp_servers"] = [
             {
-                "name": server.name,
-                "url": server.url,
-                "headers": {str(name): "" for name in server.headers},
+                "name": item.config.name,
+                "url": item.config.url,
+                "headers": {str(name): "" for name in item.config.headers},
+                **({} if item.enabled else {"enabled": False}),
             }
-            for server in self.config.mcp_servers
+            for item in self._mcp_servers
         ]
         data.setdefault("agent", {})
         runtime = data.setdefault("runtime", {})
@@ -508,6 +528,7 @@ class RuntimeService:
                 "description": tool.description,
                 "source": tool.source,
                 "parallel_safe": tool.parallel_safe,
+                **({"original_name": tool.original_name} if isinstance(tool, MCPToolWrapper) else {}),
             }
             for tool in runtime.tools.list_tools()
         ]
@@ -519,6 +540,12 @@ class RuntimeService:
             }
             for status in runtime.tools.list_mcp_server_statuses()
         ]
+        # Disabled entries have no SDK registration. Keep the UI list in config order.
+        for index, item in enumerate(self._mcp_servers):
+            if not item.enabled:
+                mcp_statuses.insert(index, {
+                    "name": item.config.name, "connected": False, "registered_tools": [],
+                })
 
         return {
             "skills": skills,
@@ -530,6 +557,7 @@ class RuntimeService:
 
     def _load_config(self) -> BumblehiveConfig:
         if not self.config_path.exists():
+            self._mcp_servers = ()
             return BumblehiveConfig.from_mapping(apply_config_defaults({}))
         if self.config_path.suffix.lower() != ".json":
             raise ValueError("Bumblehive config files must be JSON files")
@@ -543,7 +571,7 @@ class RuntimeService:
             names = agent.get("tool_names")
             if isinstance(names, list) and names and "present" not in names:
                 names.append("present")
-        loaded = BumblehiveConfig.from_mapping(data)
+        loaded, self._mcp_servers = split_mcp_settings(data)
         return BumblehiveConfig.from_mapping(
             apply_config_defaults(loaded.to_dict())
         )
@@ -552,9 +580,14 @@ class RuntimeService:
         self,
         config: BumblehiveConfig,
     ) -> BumblehiveRuntime:
-        runtime = self._runtime_factory(config)
+        # Initialize built-ins separately so one unavailable MCP cannot block startup.
+        runtime = self._runtime_factory(replace(config, mcp_servers=()))
         try:
             await runtime.initialize_tools()
+            runtime.config = config
+            for server in config.mcp_servers:
+                runtime.tools.set_mcp_server(server)
+            await connect_mcp_servers(runtime.tools)
             register_subagent_tool(runtime, self._session_reader, self.subagents)
             register_ask_user_tool(runtime, self._session_controllers.get)
             register_present_tool(runtime)
@@ -565,7 +598,9 @@ class RuntimeService:
             raise
         return runtime
 
-    def _write_config(self, config: BumblehiveConfig) -> None:
+    def _write_config(
+        self, config: BumblehiveConfig, servers: tuple[ManagedServer, ...],
+    ) -> None:
         self.config_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         temporary = self.config_path.with_name(
             f".{self.config_path.name}.{uuid4().hex}.tmp"
@@ -577,6 +612,7 @@ class RuntimeService:
                 except OSError:
                     pass
                 data = asdict(config)
+                data["mcp_servers"] = [item.to_dict() for item in servers]
                 if config.agent.tool_names is not None:
                     data["agent"]["tool_selection_version"] = 1
                 json.dump(data, file, ensure_ascii=False, indent=2)
@@ -607,64 +643,77 @@ def _merge_config_patch(
     return merged
 
 
-def _restore_masked_mcp_headers(
+def _resolve_mcp_patch(
     current: Mapping[str, Any],
     patch: Mapping[str, Any],
+    tools: ToolManager,
 ) -> dict[str, Any]:
-    """Preserve unchanged MCP header secrets represented by empty UI values."""
-    incoming_servers = patch.get("mcp_servers")
-    if not isinstance(incoming_servers, list):
+    """Preserve private fields and reconcile selections on rename or removal."""
+    incoming = patch.get("mcp_servers")
+    if not isinstance(incoming, list):
         return dict(patch)
 
-    current_servers = current.get("mcp_servers")
-    current_by_name = {
-        str(server.get("name")): server
-        for server in (
-            current_servers
-            if isinstance(current_servers, list)
-            else []
-        )
-        if isinstance(server, Mapping) and server.get("name")
-    }
-
-    current_server_list = (
-        current_servers
-        if isinstance(current_servers, list)
-        else []
-    )
-    resolved_servers: list[Any] = []
-    for index, incoming in enumerate(incoming_servers):
-        if not isinstance(incoming, Mapping):
-            resolved_servers.append(incoming)
-            continue
-
-        server = dict(incoming)
-        headers = server.get("headers")
-        current_server = current_by_name.get(str(server.get("name")))
-        if (
-            current_server is None
-            and index < len(current_server_list)
-            and isinstance(current_server_list[index], Mapping)
-        ):
-            current_server = current_server_list[index]
-        current_headers = (
-            current_server.get("headers", {})
-            if isinstance(current_server, Mapping)
-            else {}
-        )
-        if isinstance(headers, Mapping) and isinstance(current_headers, Mapping):
-            server["headers"] = {
-                str(name): (
-                    current_headers[name]
-                    if value == "" and name in current_headers
-                    else value
-                )
-                for name, value in headers.items()
-            }
-        resolved_servers.append(server)
-
+    previous = current.get("mcp_servers", [])
+    by_name = {server["name"]: server for server in previous}
+    names = {str(item.get("name")) for item in incoming if isinstance(item, Mapping)}
     resolved = dict(patch)
-    resolved["mcp_servers"] = resolved_servers
+    servers = []
+    renamed = {}
+    for index, item in enumerate(incoming):
+        if not isinstance(item, Mapping):
+            raise TypeError("MCP 服务配置必须是对象")
+        server = dict(item)
+        name = str(server.get("name"))
+        saved = by_name.get(name)
+        # The editor replaces a single entry in place when renaming.
+        if saved is None and len(incoming) == len(previous) and previous[index]["name"] not in names:
+            saved = previous[index]
+            renamed[saved["name"]] = name
+        if saved:
+            for field in ("tool_timeout", "enabled_tools", "enabled"):
+                if field in saved:
+                    server.setdefault(field, saved[field])
+            if saved["name"] != name and "enabled_tools" not in item:
+                prefix = mcp_tool_name(saved["name"], "") + "_"
+                server["enabled_tools"] = [
+                    mcp_tool_name(name, tool[len(prefix):]) if tool.startswith(prefix) else tool
+                    for tool in saved["enabled_tools"]
+                ]
+            headers = server.get("headers")
+            if isinstance(headers, Mapping):
+                server["headers"] = {
+                    key: saved["headers"].get(key, "") if value == "" else value
+                    for key, value in headers.items()
+                }
+        servers.append(server)
+
+    resolved["mcp_servers"] = servers
+    removed = by_name.keys() - names
+    if not removed:
+        return resolved
+    agent = dict(patch.get("agent") or {})
+    selected = agent.get("tool_names", current.get("agent", {}).get("tool_names"))
+    if selected is None:
+        return resolved
+
+    # Prefer registry ownership. For offline services use the longest matching
+    # prefix so removing "docs" doesn't also remove "docs_prod" tools.
+    prefixes = {name: mcp_tool_name(name, "") + "_" for name in by_name}
+    ordered = sorted(prefixes, key=lambda key: len(prefixes[key]), reverse=True)
+    selection = []
+    for key in selected:
+        if not isinstance(key, str):
+            raise TypeError("工具名称必须是字符串")
+        tool = tools.get_tool(key)
+        if isinstance(tool, MCPToolWrapper):
+            owner = tool.server_name
+        else:
+            owner = next((n for n in ordered if key.startswith(prefixes[n])), None)
+        if owner not in removed:
+            selection.append(key)
+        elif owner in renamed:
+            selection.append(mcp_tool_name(renamed[owner], key[len(prefixes[owner]):]))
+    resolved["agent"] = {**agent, "tool_names": selection}
     return resolved
 
 
