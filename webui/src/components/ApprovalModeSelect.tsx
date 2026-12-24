@@ -3,7 +3,7 @@ import { useMenuNavigation } from "../hooks/useMenuNavigation";
 import type { ApprovalMode } from "../types/api";
 
 const OPTIONS = [
-  { value: "request", label: "请求批准", description: "修改工作目录外的文件、执行终端命令时询问。" },
+  { value: "request", label: "请求批准", description: "修改工作目录外的文件或执行高风险命令时询问。" },
   { value: "full_access", label: "完全访问", description: "允许读写电脑上的任意目录、执行终端命令。" },
 ] satisfies Array<{ value: ApprovalMode; label: string; description: string }>;
 

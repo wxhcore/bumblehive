@@ -194,7 +194,11 @@ async def test_never_approval_and_attention(tmp_path, monkeypatch):
 
     cmd = ToolApprovalRequest("1", "exec", {"command": "echo hello"}, tmp_path)
     approver = ToolApprovals("a", reject_send, "never")
-    assert not (await approver(cmd)).approved
+    assert (await approver(cmd)).approved
+    for command in ("echo hello > ../outside.txt", "npm install"):
+        restricted = ToolApprovalRequest("3", "exec", {"command": command}, tmp_path)
+        assert not (await approver(restricted)).approved
+        assert (await ToolApprovals("b", reject_send, "full_access")(restricted)).approved
     assert not approver.pending
     assert (
         await approver(
@@ -203,7 +207,11 @@ async def test_never_approval_and_attention(tmp_path, monkeypatch):
     ).approved
     assert (await ToolApprovals("b", reject_send, "full_access")(cmd)).approved
 
-    async def attention(*args, **kwargs):
+    async def attention(send, lease, sid, request, approvals, **kwargs):
+        assert approvals.mode == "never"
+        assert (await approvals(cmd)).approved
+        outside = ToolApprovalRequest("4", "exec", {"command": "touch ../outside"}, tmp_path)
+        assert not (await approvals(outside)).approved
         return SimpleNamespace(
             error=None, final_content="[NEEDS_ATTENTION] 需要执行命令"
         )

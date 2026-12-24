@@ -62,10 +62,13 @@ def test_patch_strips_paths_and_approves_dry_run(tmp_path):
 
 
 @pytest.mark.parametrize("working_dir", [None, "", ".", ".."])
-def test_shell_always_asks_and_displays_effective_directory(tmp_path, working_dir):
+def test_shell_uses_effective_directory(tmp_path, working_dir):
     details = approval_details(
         request(tmp_path, "exec", command="pwd", working_dir=working_dir)
     )
+    if working_dir != "..":
+        assert details is None
+        return
     assert details["command"] == "pwd"
     assert Path(details["working_dir"]) == (tmp_path / (working_dir or ".")).resolve()
 
@@ -151,7 +154,7 @@ async def test_parallel_approvals_are_isolated_and_cleared(tmp_path):
     first = ToolApprovals("first", frames.put)
     second = ToolApprovals("second", frames.put)
     tasks = [
-        asyncio.create_task(manager(request(tmp_path, "exec", command="pwd")))
+        asyncio.create_task(manager(request(tmp_path, "exec", command="touch ../outside")))
         for manager in (first, first, second)
     ]
     requests = [await asyncio.wait_for(frames.get(), 2) for _ in tasks]

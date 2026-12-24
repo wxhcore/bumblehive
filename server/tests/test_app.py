@@ -1384,7 +1384,7 @@ def test_real_sdk_stream_recovers_steer_after_approval_cancel_and_reconnect(tmp_
                         ToolApprovalRequest(
                             call_id="approval-tool",
                             name="exec",
-                            arguments={"command": "printf test"},
+                            arguments={"command": "printf test > ../outside.txt"},
                             workspace=tmp_path,
                         )
                     )

@@ -8,6 +8,8 @@ from uuid import uuid4
 
 from bumblehive.protocols.tool_approval import ToolApprovalDecision, ToolApprovalRequest
 
+from .exec_policy import requires_exec_approval
+
 SendFrame = Callable[[dict[str, Any]], Awaitable[None]]
 _AUTO_APPROVE = {
     "present",
@@ -55,12 +57,13 @@ def approval_details(request: ToolApprovalRequest) -> dict[str, Any] | None:
             "outside_paths": [str(path) for path in outside],
         }
     if name == "exec":
+        cwd = resolve_path(arguments.get("working_dir") or workspace, workspace)
+        if not requires_exec_approval(arguments["command"], workspace, cwd):
+            return None
         return {
             "reason": "exec",
             "command": arguments["command"],
-            "working_dir": str(
-                resolve_path(arguments.get("working_dir") or workspace, workspace)
-            ),
+            "working_dir": str(cwd),
         }
     if name == "write_stdin":
         # The tool itself checks that the exec process belongs to this session.
@@ -87,27 +90,10 @@ class ToolApprovals:
         self.mode = mode
         self.session_id = session_id
         self.send = send
-        self.pending: dict[str, tuple[ToolApprovalRequest, asyncio.Future[bool]]] = {}
+        self.pending: dict[str, tuple[dict[str, Any], asyncio.Future[bool]]] = {}
 
     def snapshot(self) -> list[dict[str, Any]]:
-        return [
-            self._frame(approval_id, request)
-            for approval_id, (request, future) in self.pending.items()
-            if not future.done()
-        ]
-
-    def _frame(self, approval_id: str, request: ToolApprovalRequest) -> dict[str, Any]:
-        return {
-            **self.origin,
-            "type": "approval_request",
-            "approval_id": approval_id,
-            "session_id": self.session_id,
-            "call_id": request.call_id,
-            "name": request.name,
-            "workspace": str(request.workspace),
-            "arguments": dict(request.arguments),
-            **(approval_details(request) or {}),
-        }
+        return [frame for frame, future in self.pending.values() if not future.done()]
 
     async def __call__(self, request: ToolApprovalRequest) -> ToolApprovalDecision:
         if self.mode == "full_access":
@@ -124,10 +110,21 @@ class ToolApprovals:
             )
 
         approval_id = uuid4().hex
+        frame = {
+            **self.origin,
+            "type": "approval_request",
+            "approval_id": approval_id,
+            "session_id": self.session_id,
+            "call_id": request.call_id,
+            "name": request.name,
+            "workspace": str(request.workspace),
+            "arguments": dict(request.arguments),
+            **details,
+        }
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
-        self.pending[approval_id] = (request, future)
+        self.pending[approval_id] = (frame, future)
         try:
-            await self.send(self._frame(approval_id, request))
+            await self.send(frame)
             approved = await future
             return (
                 ToolApprovalDecision.approve()
@@ -141,7 +138,7 @@ class ToolApprovals:
         pending = self.pending.get(approval_id)
         if pending is None:
             return
-        request, future = pending
+        frame, future = pending
         if future.done():
             return
         await self.send(
@@ -150,7 +147,7 @@ class ToolApprovals:
                 "type": "approval_resolved",
                 "approval_id": approval_id,
                 "session_id": self.session_id,
-                "call_id": request.call_id,
+                "call_id": frame["call_id"],
                 "approved": approved,
             }
         )
