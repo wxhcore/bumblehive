@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getSettingsOptions, refreshMcpServer, refreshMcpServers, testMcpServer, updateSettings,
 } from "../api/http";
@@ -30,7 +30,9 @@ export function ToolsView({ settings, onSettings, disabled, notify }: Props) {
   const [editor, setEditor] = useState<string | null>(null);
   const [detail, setDetail] = useState<SettingsToolOption | null>(null);
   const servers = settings.mcp_servers;
-  const selected = settings.agent.tool_names ?? null;
+  const [preview, setPreview] = useState<string[] | null>();
+  const queued = useRef<string[] | null | undefined>(undefined);
+  const selected = preview === undefined ? settings.agent.tool_names ?? null : preview;
   const groups = buildToolSourceGroups(options?.tools ?? [], servers, options?.mcp_statuses ?? []);
   const builtin = groups[0].tools;
   const services = new Map(groups.flatMap(group =>
@@ -38,6 +40,7 @@ export function ToolsView({ settings, onSettings, disabled, notify }: Props) {
   const active = editor ? services.get(editor) : undefined;
   const busy = pending !== null;
   const locked = busy || disabled;
+  const toolsLocked = disabled || (busy && pending !== "tools");
   const isMcp = tab === "mcp";
   const query = queries[tab].trim().toLowerCase();
   const visibleTools = filterTools(builtin, query);
@@ -89,7 +92,6 @@ export function ToolsView({ settings, onSettings, disabled, notify }: Props) {
     onSettings(saved);
     closeEditor();
     if (update.mcp_servers) {
-      setOptions(undefined);
       setOptions(await getSettingsOptions());
     }
     if (message) notify(message);
@@ -97,7 +99,23 @@ export function ToolsView({ settings, onSettings, disabled, notify }: Props) {
 
   function toggleTools(tools: SettingsToolOption[], enabled: boolean) {
     const changes = Object.fromEntries(tools.map(tool => [tool.name, enabled]));
-    return run("toggle", () => save({ agent: { tool_names: selection(changes) } }));
+    // Each PUT replaces the complete selection. Coalesce clicks during a save.
+    const next = selection(changes);
+    setPreview(next);
+    queued.current = next;
+    if (pending === "tools") return;
+    return run("tools", async () => {
+      try {
+        while (queued.current !== undefined) {
+          const tool_names = queued.current;
+          queued.current = undefined;
+          onSettings(await updateSettings({ agent: { tool_names } }));
+        }
+      } finally {
+        queued.current = undefined;
+        setPreview(undefined);
+      }
+    });
   }
 
   function refresh(name?: string) {
@@ -140,7 +158,8 @@ export function ToolsView({ settings, onSettings, disabled, notify }: Props) {
   }
 
   const placeholder = isMcp ? "搜索 MCP 服务" : "搜索内置工具";
-  return <section className="skills-page tools-page" aria-label="工具管理">
+  return <section className="skills-page tools-page" aria-label="工具管理"
+    data-switching={!disabled && (pending === "toggle" || pending === "tools")}>
     <div className="skills-scroll">
       <div className="skills-content">
         <header className="skills-toolbar">
@@ -155,7 +174,7 @@ export function ToolsView({ settings, onSettings, disabled, notify }: Props) {
             <button className="primary-button" disabled={locked || !options} onClick={() => openEditor("")}>
               <Icon name="plus" />添加服务
             </button>
-          </> : !query && <button className="secondary-button" disabled={locked || !builtin.length}
+          </> : !query && <button className="secondary-button" disabled={toolsLocked || !builtin.length}
             onClick={() => void toggleTools(builtin, !allEnabled)}>{allEnabled ? "全部关闭" : "全部开启"}</button>}
         </header>
         <div className="tools-tabs-bar">
@@ -211,7 +230,7 @@ export function ToolsView({ settings, onSettings, disabled, notify }: Props) {
                   <strong>{title}</strong><span>{summary}</span>
                 </button>
                 <ToolSwitch label={`启用工具 ${title}`} checked={optionIsEnabled(selected, tool.name)}
-                  disabled={locked} onChange={value => void toggleTools([tool], value)} />
+                  disabled={toolsLocked} onChange={value => void toggleTools([tool], value)} />
               </article>;
             })}
           </div>}

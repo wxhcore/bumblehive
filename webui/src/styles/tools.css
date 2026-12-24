@@ -1,3 +1,10 @@
+/* Retain the normal appearance of other services during a short save. */
+.tools-page[data-switching="true"] :is(.skill-card, .skills-toolbar) button:disabled,
+.tools-page[data-switching="true"] .tool-toggle:has(:disabled) {
+  opacity: 1;
+  cursor: progress;
+}
+
 .tools-tabs-bar {
   display: flex;
   margin: 23px 0;
