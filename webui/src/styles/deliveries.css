@@ -151,6 +151,8 @@
   font: 13px/1.75 ui-monospace, monospace;
 }
 .preview-pages, .preview-image { display: flex; padding: 18px; background: var(--window-surface); }
+/* Keep fit-to-width PDF rendering independent of scrollbar visibility. */
+.preview-pages { scrollbar-gutter: stable; }
 .pdf-page, .preview-image img { margin: auto; flex: none; }
 .preview-image { container-type: size; user-select: none; }
 .preview-image img { height: auto; min-width: 0; max-width: none; }
