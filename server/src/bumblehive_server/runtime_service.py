@@ -260,7 +260,7 @@ class RuntimeService:
                     raise RuntimeBusyError("runtime has active runs")
 
                 base = self._settings_data()
-                resolved_patch = _resolve_mcp_patch(base, patch, current.tools)
+                resolved_patch, added_servers = _resolve_mcp_patch(base, patch, current.tools)
                 merged = _merge_config_patch(base, resolved_patch)
                 config, servers = split_mcp_settings(apply_config_defaults(merged))
                 # Selection changes affect subsequent turns only. Do not reconnect
@@ -275,6 +275,16 @@ class RuntimeService:
                     return config
                 replacement = await self._create_ready_runtime(config)
                 try:
+                    # An explicit list predates the new tools. Keep every existing switch.
+                    selected = config.agent.tool_names
+                    if added_servers and selected is not None:
+                        registered = replacement.tools.registered_mcp_tool_names
+                        enabled = list(selected)
+                        for name in added_servers:
+                            enabled.extend(registered.get(name, ()))
+                        agent = replace(config.agent, tool_names=tuple(dict.fromkeys(enabled)))
+                        config = replace(config, agent=agent)
+                        replacement.config = config
                     self._write_config(config, servers)
                 except BaseException:
                     await replacement.close()
@@ -647,11 +657,11 @@ def _resolve_mcp_patch(
     current: Mapping[str, Any],
     patch: Mapping[str, Any],
     tools: ToolManager,
-) -> dict[str, Any]:
-    """Preserve private fields and reconcile selections on rename or removal."""
+) -> tuple[dict[str, Any], list[str]]:
+    """Reconcile saved settings and identify new services needing default selections."""
     incoming = patch.get("mcp_servers")
     if not isinstance(incoming, list):
-        return dict(patch)
+        return dict(patch), []
 
     previous = current.get("mcp_servers", [])
     by_name = {server["name"]: server for server in previous}
@@ -659,6 +669,8 @@ def _resolve_mcp_patch(
     resolved = dict(patch)
     servers = []
     renamed = {}
+    added = []
+    agent = dict(patch.get("agent") or {})
     for index, item in enumerate(incoming):
         if not isinstance(item, Mapping):
             raise TypeError("MCP 服务配置必须是对象")
@@ -669,6 +681,8 @@ def _resolve_mcp_patch(
         if saved is None and len(incoming) == len(previous) and previous[index]["name"] not in names:
             saved = previous[index]
             renamed[saved["name"]] = name
+        if saved is None and "tool_names" not in agent:
+            added.append(name)
         if saved:
             for field in ("tool_timeout", "enabled_tools", "enabled"):
                 if field in saved:
@@ -690,11 +704,10 @@ def _resolve_mcp_patch(
     resolved["mcp_servers"] = servers
     removed = by_name.keys() - names
     if not removed:
-        return resolved
-    agent = dict(patch.get("agent") or {})
+        return resolved, added
     selected = agent.get("tool_names", current.get("agent", {}).get("tool_names"))
     if selected is None:
-        return resolved
+        return resolved, added
 
     # Prefer registry ownership. For offline services use the longest matching
     # prefix so removing "docs" doesn't also remove "docs_prod" tools.
@@ -714,7 +727,7 @@ def _resolve_mcp_patch(
         elif owner in renamed:
             selection.append(mcp_tool_name(renamed[owner], key[len(prefixes[owner]):]))
     resolved["agent"] = {**agent, "tool_names": selection}
-    return resolved
+    return resolved, added
 
 
 def _mcp_test_config(

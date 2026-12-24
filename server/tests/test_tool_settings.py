@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from bumblehive.tools.mcp.manager import MCPManager
+from bumblehive_server.agent_roles import role_config
 from bumblehive_server.runtime_service import RuntimeService, RuntimeBusyError
 
 
@@ -38,6 +39,57 @@ def service_for(tmp_path, servers):
         "skills_dir": str(tmp_path / "skills"),
     }), encoding="utf-8")
     return RuntimeService(path)
+
+
+@pytest.mark.asyncio
+async def test_new_server_enables_its_tools_without_resetting_existing_switches(tmp_path, connections):
+    service = service_for(tmp_path, [{"name": "notes"}])
+    await service.startup()
+    try:
+        selected = [
+            tool["name"] for tool in service.settings_options()["tools"]
+            if tool["name"] not in {"read_file", "mcp_notes_write"}
+        ]
+        await service.update_config({"agent": {"tool_names": selected}})
+        servers = service.public_config()["mcp_servers"]
+        servers.append({"name": "docs", "url": "https://example.test/mcp"})
+        saved = await service.update_config({"mcp_servers": servers})
+        expected = [*selected, "mcp_docs_find", "mcp_docs_write"]
+        assert saved.agent.tool_names == tuple(expected)
+        assert service.public_config()["agent"]["tool_names"] == expected
+        async with service.lease() as runtime:
+            offered = role_config(runtime, None, "single")["agent"]["tool_names"]
+            assert {"mcp_docs_find", "mcp_docs_write", "mcp_notes_find"} <= set(offered)
+            assert "read_file" not in offered and "mcp_notes_write" not in offered
+
+        await service.shutdown()
+        await service.startup()
+        assert service.config.agent.tool_names == tuple(expected)
+        await service.update_config({"agent": {"tool_names": expected[:-1]}})
+        servers[-1]["enabled"] = False
+        await service.update_config({"mcp_servers": servers})
+        servers[-1]["enabled"] = True
+        await service.update_config({"mcp_servers": servers})
+        assert service.config.agent.tool_names == tuple(expected[:-1])
+    finally:
+        await service.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_new_server_respects_explicit_selection_and_service_filter(tmp_path, connections):
+    service = service_for(tmp_path, [])
+    await service.startup()
+    try:
+        servers = [{"name": "docs", "url": "https://example.test/mcp"}]
+        await service.update_config({"mcp_servers": servers, "agent": {"tool_names": []}})
+        assert service.config.agent.tool_names == ()
+        servers.append({
+            "name": "notes", "url": "https://example.test/mcp", "enabled_tools": ["find"],
+        })
+        await service.update_config({"mcp_servers": servers})
+        assert service.config.agent.tool_names == ("mcp_notes_find",)
+    finally:
+        await service.shutdown()
 
 
 @pytest.mark.asyncio
