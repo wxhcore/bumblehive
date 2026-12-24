@@ -11,9 +11,11 @@
 .delivery-layout > .main-panel { flex: 1; }
 
 .delivery-list {
-  margin-top: 10px;
+  width: 90%;
+  margin-inline: auto;
+  margin-top: 8px;
   border: 1px solid var(--soft-line);
-  border-radius: 14px;
+  border-radius: 11px;
   overflow: hidden;
 }
 
@@ -23,7 +25,7 @@
   gap: 6px;
 }
 
-.delivery-row { padding: 0 12px 0 0; }
+.delivery-row { padding-right: 8px; gap: 4px; }
 .delivery-row + .delivery-row { border-top: 1px solid var(--soft-line); }
 .delivery-row:hover { background: var(--sidebar-surface); }
 
@@ -42,11 +44,11 @@
 
 .delivery-list .delivery-file {
   display: grid;
-  gap: 5px;
+  gap: 2px;
   text-align: left;
   flex: 1;
   min-width: 0;
-  padding: 15px 18px;
+  padding: 9px 13px;
 }
 
 .delivery-file strong, .file-preview header strong {
@@ -57,14 +59,16 @@
   white-space: nowrap;
 }
 
-.delivery-file span { font-size: 12px; color: var(--muted); }
+.delivery-file strong { font-size: 13px; line-height: 18px; }
+.delivery-file span { font-size: 12px; line-height: 16px; color: var(--muted); }
 .delivery-list .file-open, .file-preview .file-open {
   padding: 5px 14px;
   border-radius: 16px;
   border: 1px solid var(--soft-line);
   background: var(--control-surface);
 }
-.delivery-list .file-more { font-size: 18px; letter-spacing: 1px; }
+.delivery-list .file-open { padding: 4px 11px; font-size: 12px; }
+.delivery-list .file-more { padding: 5px 7px; font-size: 16px; letter-spacing: 1px; }
 
 .delivery-menu {
   position: fixed;
