@@ -40,7 +40,7 @@ def register_schedule_tools(runtime, service):
 
     @tool(
         "schedule_create",
-        "Schedule an independent new chat. Confirm timing, workspace and output. Expand context into a standalone prompt. Approval-required tools will be denied. The schedule starts immediately and runs while BumbleHive is open, including when its window is hidden.",
+        "Schedule an independent new chat. Confirm timing, workspace and output. Expand context into a standalone prompt. Approval-required tools will be denied. The schedule takes effect immediately and stays active while the application is running, even when its window is hidden.",
         FIELDS,
         ("name", "prompt", "schedule"),
     )

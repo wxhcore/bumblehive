@@ -15,7 +15,7 @@ async def scheduler(request: Request):
         raise HTTPException(403)
     service = request.app.state.schedules
     if service is None:
-        raise HTTPException(503, "请打开 BumbleHive 桌面应用使用定时任务")
+        raise HTTPException(503, "请打开桌面应用以使用定时任务")
     try:
         yield service
     except KeyError as exc:

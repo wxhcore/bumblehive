@@ -82,7 +82,7 @@ export function useBlankSessions({
         if (workspaceKey(created.workspace) !== targetKey) {
           await deleteSession(created.session_id).catch(() => false);
           throw new Error(
-            "服务端工作空间状态未更新，请重启 BumbleHive 后重试",
+            "工作空间状态未同步，请重启应用后重试。",
           );
         }
         sessionIdsRef.current.set(targetKey, created.session_id);

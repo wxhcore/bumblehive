@@ -459,7 +459,7 @@ export function SkillsSettings({
                     </label>
                   </section>
                   <div className="skill-sheet-note">
-                    技能文件保存在本机，不会上传到 BumbleHive 之外。
+                    技能文件仅保存在本机。
                   </div>
                 </div>
                 <footer className="skill-sheet-footer">

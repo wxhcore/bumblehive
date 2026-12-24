@@ -50,7 +50,7 @@ test("settings editor exposes context navigation and every config domain", () =>
   assert.doesNotMatch(html, /<span>MCP 服务<\/span>/);
   assert.doesNotMatch(html, />高级</);
   assert.doesNotMatch(html, />Extra Body</);
-  assert.doesNotMatch(html, /BumbleHive/);
+  assert.doesNotMatch(html, /bumblehive|本地配置/i);
   assert.match(html, /aria-haspopup="dialog"/);
   assert.match(html, /role="switch"/);
   assert.match(html, /aria-label="思考模式"/);
@@ -94,6 +94,8 @@ test("initial setup exposes only the required model connection", () => {
   );
 
   assert.match(html, />连接模型</);
+  assert.match(html, /连接模型后即可开始对话。/);
+  assert.doesNotMatch(html, /bumblehive/i);
   assert.match(html, />保存并开始</);
   assert.match(html, />Base URL</);
   assert.match(html, />API Key</);

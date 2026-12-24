@@ -383,7 +383,7 @@ export function SettingsView({
   const pageCopy = setupMode
     ? {
         title: "连接模型",
-        description: "完成模型连接后，即可进入 BumbleHive 开始对话。",
+        description: "连接模型后即可开始对话。",
       }
     : PAGE_COPY[page];
   const filteredNavItems = useMemo(() => {
@@ -946,7 +946,7 @@ export function SettingsView({
         >
           <SettingRow
             title="上下文数据"
-            description='必须是 JSON 对象，例如 {"project":"bumblehive"}'
+            description='必须是 JSON 对象，例如 {"project":"demo"}'
             wide
           >
             <textarea
@@ -1098,7 +1098,7 @@ export function SettingsView({
                     ? "服务已连接"
                     : "服务未连接"
                   : activeToolGroup
-                    ? "BumbleHive 内置工具"
+                    ? "选择模型可使用的工具"
                     : "按工具来源分组显示"}
               </div>
             </div>
@@ -1875,11 +1875,6 @@ export function SettingsView({
               <div className="settings-nav-empty">没有匹配的设置</div>
             ) : null}
           </nav>
-
-          <div className="settings-sidebar-footer">
-            <span>本地配置</span>
-            <code>~/.bumblehive/config.json</code>
-          </div>
         </aside>
         <div className="settings-divider" aria-hidden="true" />
       </>

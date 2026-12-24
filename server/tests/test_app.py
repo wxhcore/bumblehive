@@ -805,6 +805,18 @@ def test_delete_session_cascades_to_descendants() -> None:
     assert reader.deleted_metadata == service.deleted_sessions
 
 
+def test_schedules_without_scheduler_prompt_user_to_open_desktop() -> None:
+    app = create_app(
+        runtime_service=FakeService(),  # type: ignore[arg-type]
+        session_reader=FakeSessionReader(),  # type: ignore[arg-type]
+    )
+    with TestClient(app) as client:
+        response = client.get("/api/v1/schedules")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "请打开桌面应用以使用定时任务"
+
+
 def test_health_and_websocket_stream(caplog: Any) -> None:
     app = create_app(
         runtime_service=FakeService(),  # type: ignore[arg-type]

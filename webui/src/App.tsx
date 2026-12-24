@@ -695,7 +695,7 @@ export default function App() {
   return (
     <div
       className={`app-shell${isMacDesktop ? " platform-macos" : ""}${isWindowsDesktop ? " platform-windows" : ""}${settingsMode ? " settings-mode" : ""}${initialSetupMode ? " initial-setup-mode" : ""}${sidebarCollapsed ? " sidebar-collapsed" : ""}${searchOpen ? " search-open" : ""}`}
-      aria-label="BumbleHive 对话工作台"
+      aria-label="对话工作台"
       style={sidebar.style}
     >
       <DesktopTitlebar
@@ -806,7 +806,7 @@ export default function App() {
             {bootstrapStatus === "loading" ? (
               <div className="connection-state">
                 <span className="connection-spinner" aria-hidden="true" />
-                <h1>正在连接 BumbleHive</h1>
+                <h1>正在启动…</h1>
                 <p>桌面服务启动后会自动进入工作台</p>
               </div>
             ) : null}
@@ -814,7 +814,7 @@ export default function App() {
             {bootstrapStatus === "error" ? (
               <div className="connection-state">
                 <h1>无法连接桌面服务</h1>
-                <p>{bootstrapFailure || "请确认 BumbleHive Server 已经启动"}</p>
+                <p>{bootstrapFailure || "请确认本地服务已启动"}</p>
                 <button
                   className="primary-button"
                   type="button"
