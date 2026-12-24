@@ -199,21 +199,22 @@ def _check(
     words = [_literal(name.named_children[0]), *map(_literal, args)]
     success = set()
     for cwd in cwds:
-        for redirect in redirects:
-            _check_redirect(redirect, cwd, workspace)
+        # Windows collapses ".." before following symlinks. Check both bases
+        # for file operations, keeping the logical cwd for subsequent cd calls.
+        for base in {cwd, cwd.resolve()}:
+            for redirect in redirects:
+                _check_redirect(redirect, base, workspace)
+            if words[0] != "cd" and not _allowed(words, base, workspace):
+                raise ValueError("command needs approval")
         if words[0] == "cd":
             if len(words) != 2 or words[1].startswith("-") or not words[1]:
                 raise ValueError("dynamic directory change")
-            # A subsequent logical `cd ..` follows the entered name, whereas
-            # file operations follow the actual directory behind a symlink.
             dest = Path(os.path.abspath(cwd / words[1]))
             if not dest.is_relative_to(workspace) or not dest.resolve().is_relative_to(workspace):
                 raise ValueError("external working directory")
             success.add(dest)
-        elif _allowed(words, cwd, workspace):
-            success.add(cwd)
         else:
-            raise ValueError("command needs approval")
+            success.add(cwd)
     return success, cwds
 
 

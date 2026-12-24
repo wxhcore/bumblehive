@@ -80,6 +80,7 @@ def test_cd_keeps_logical_directory_but_writes_follow_symlinks(workspace):
     assert requires_exec_approval("cd alias && cd .. && touch ../out", workspace, workspace)
     (nested.parent / "target").symlink_to(workspace.parent / "outside")
     assert requires_exec_approval("cd alias && touch ../target", workspace, workspace)
+    assert requires_exec_approval("cd alias && echo ok > ../target", workspace, workspace)
 
 
 @pytest.mark.asyncio
