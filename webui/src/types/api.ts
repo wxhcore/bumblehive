@@ -35,6 +35,7 @@ export interface RuntimeSettings {
 }
 
 export interface McpServerSettings {
+  enabled?: boolean;
   name: string;
   url: string;
   headers: Record<string, string>;
@@ -74,6 +75,7 @@ export interface SettingsSkillOption {
 }
 
 export interface SettingsToolOption {
+  original_name?: string;
   name: string;
   description: string;
   source: "local" | "mcp";

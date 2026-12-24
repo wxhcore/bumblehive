@@ -1,5 +1,4 @@
 import type {
-  McpServerSettings,
   Settings,
   SettingsUpdate,
 } from "../../types/api";
@@ -20,7 +19,6 @@ export interface SettingsDraft {
   context: {
     instructions: string;
     dynamicContextJson: string;
-    toolNames: string[] | null;
   };
   runtime: {
     workspace: string;
@@ -29,7 +27,6 @@ export interface SettingsDraft {
     maxToolResultChars: number | null;
     maxIterations: number | null;
   };
-  mcpServers: McpServerSettings[];
 }
 
 export function settingsToDraft(
@@ -67,7 +64,6 @@ export function settingsToDraft(
         null,
         2,
       ),
-      toolNames: settings.agent.tool_names ?? null,
     },
     runtime: {
       workspace: settings.runtime.workspace ?? "",
@@ -82,11 +78,6 @@ export function settingsToDraft(
         settings.runtime.max_iterations ??
         DEFAULT_CONFIG_VALUES.runtime.maxIterations,
     },
-    mcpServers: settings.mcp_servers.map((server) => ({
-      name: server.name,
-      url: server.url,
-      headers: { ...server.headers },
-    })),
   };
 }
 
@@ -150,25 +141,6 @@ export function draftToUpdate(
   };
   if (apiKey.trim()) provider.api_key = apiKey.trim();
 
-  const mcpServers = draft.mcpServers.map((server, index) => {
-    const name = server.name.trim();
-    const url = server.url.trim();
-    if (!name) throw new Error(`第 ${index + 1} 个 MCP 服务缺少名称`);
-    if (!url) throw new Error(`MCP 服务“${name}”缺少 URL`);
-    return {
-      name,
-      url,
-      headers: Object.fromEntries(
-        Object.entries(server.headers)
-          .map(([key, value]) => [key.trim(), value] as const)
-          .filter(([key]) => Boolean(key)),
-      ),
-    };
-  });
-  if (new Set(mcpServers.map((server) => server.name)).size !== mcpServers.length) {
-    throw new Error("MCP 服务名称不能重复");
-  }
-
   return {
     provider,
     generation: {
@@ -187,7 +159,6 @@ export function draftToUpdate(
         draft.context.dynamicContextJson,
         "动态上下文",
       ),
-      tool_names: draft.context.toolNames,
     },
     runtime: {
       workspace: draft.runtime.workspace.trim() || null,
@@ -196,7 +167,6 @@ export function draftToUpdate(
       max_tool_result_chars: draft.runtime.maxToolResultChars,
       max_iterations: draft.runtime.maxIterations,
     },
-    mcp_servers: mcpServers,
   };
 }
 

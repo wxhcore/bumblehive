@@ -10,6 +10,7 @@ export function setOptionsEnabled(
   targetNames: string[],
   enabled: boolean,
   availableNames: string[],
+  allowAutomatic = true,
 ): string[] | null {
   if (!targetNames.length) return selected;
 
@@ -20,7 +21,7 @@ export function setOptionsEnabled(
     else next.delete(name);
   }
 
-  return enabled && availableNames.every((name) => next.has(name))
+  return allowAutomatic && enabled && availableNames.every((name) => next.has(name))
     ? null
     : Array.from(next);
 }

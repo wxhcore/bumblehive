@@ -1,3 +1,4 @@
+import { ToolsView } from "./components/ToolsView";
 import { SkillsView } from "./components/SkillsView";
 import { SchedulesView } from "./components/SchedulesView";
 import { ServerSocket } from "./api/chat-socket";
@@ -90,7 +91,7 @@ export default function App() {
   const [savingMode, setSavingMode] = useState(false);
   const [approvalMode, setApprovalMode] = useState(readApprovalMode);
 
-  const [panel, setPanel] = useState<"schedules" | "skills" | null>(null);
+  const [panel, setPanel] = useState<"schedules" | "skills" | "tools" | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [focusSettingsWorkspace, setFocusSettingsWorkspace] =
     useState(false);
@@ -754,6 +755,9 @@ export default function App() {
           onSave={saveSettings}
         /></div>
       ) : null}
+        {panel === "tools" && !settingsMode && settings && (
+          <ToolsView settings={settings} onSettings={setSettings} disabled={hasRunningSessions} notify={notify} />
+        )}
         {panel === "skills" && !settingsMode && <SkillsView disabled={hasRunningSessions} notify={notify} />}
         {panel === "schedules" && !settingsMode && <SchedulesView workspace={activeWorkspace} onSession={id => {
           setPanel(null);

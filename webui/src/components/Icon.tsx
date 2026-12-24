@@ -1,6 +1,8 @@
 import type { SVGProps } from "react";
 
 const paths = {
+  wrench: "M21 6.5a6 6 0 0 1-7.5 7.4l-7 7a2.4 2.4 0 0 1-3.4-3.4l7-7A6 6 0 0 1 17.5 3l-4 4 3.5 3.5Z",
+  chevron: "m6 9 6 6 6-6",
   refresh: "M20 11a8 8 0 1 0-2 6M20 4v7h-7",
   puzzle: "M4 5h4a3 3 0 1 1 6 0h4a1 1 0 0 1 1 1v4a3 3 0 1 1 0 6v4a1 1 0 0 1-1 1h-4a3 3 0 0 0-6 0H4a1 1 0 0 1-1-1v-4a3 3 0 1 0 0-6V6a1 1 0 0 1 1-1Z",
   upload: "M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",

@@ -53,9 +53,6 @@
     align-items: center;
     gap: 18px;
   }
-  .tool-browser {
-    grid-template-columns: 148px minmax(0, 1fr);
-  }
 }
 
 @media (max-height: 720px) {

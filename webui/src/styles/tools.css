@@ -1,0 +1,94 @@
+.tools-tabs-bar {
+  display: flex;
+  margin: 23px 0;
+  padding-bottom: 19px;
+  border-bottom: 1px solid var(--soft-line);
+}
+.tools-tabs-bar .skill-tabs { padding: 3px; border-radius: 11px; }
+.tools-tabs-bar button { border-radius: 8px; font-size: 14px; font-weight: 550; padding: 8px 20px; }
+.tools-tabs-bar button[aria-selected=true] {
+  color: var(--ink);
+  background: var(--main-surface);
+  box-shadow: 0 1px 4px #0002;
+}
+.tools-tabs-bar span { margin-left: 8px; font-size: 13px; font-weight: 500; }
+.tools-page .tools-refresh { padding: 0; min-width: 36px; }
+.tools-page .skills-content > :is(.skills-notice, .skills-error) { margin: 0 0 16px; }
+.tools-page .skill-card[data-selected=true] { border-color: #888c8b; background: #fafafa; }
+.retry-service { position: relative; align-self: flex-end; margin: 0 -5px -4px; }
+.service-status { font-size: 13px; color: #606463; }
+.service-status::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #bfc2c1;
+}
+.service-status[data-state=on]::before { background: #29ad52; }
+.service-status[data-state=error]::before { background: #e9a121; }
+.tool-spinning { animation: tools-spin .85s linear infinite; }
+@keyframes tools-spin { to { transform: rotate(360deg); } }
+.builtin-detail code { display: block; margin-top: 12px; color: var(--muted); }
+.builtin-detail p { font-size: 14px; line-height: 1.65; white-space: pre-wrap; max-height: 60vh; overflow: auto; }
+.mcp-editor { width: clamp(480px, 44vw, 730px); }
+.mcp-editor::backdrop { background: #16181b14; }
+.mcp-editor > header { border-bottom: 0; padding-bottom: 0; }
+.mcp-editor h2, .mcp-tool-row > div { min-width: 0; overflow-wrap: anywhere; }
+.mcp-editor .skill-editor-content { gap: 16px; padding-top: 12px; }
+.mcp-editor .skill-editor-content > * { flex-shrink: 0; }
+.service-connection button { display: flex; gap: 5px; align-items: center; height: 32px; padding: 0 12px; }
+.service-config { border: 1px solid var(--soft-line); border-radius: 10px; }
+.service-config summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.service-config summary::-webkit-details-marker { display: none; }
+.service-config:not([open]) summary svg { transform: rotate(-90deg); }
+.mcp-fields { display: grid; gap: 14px; padding-block: 10px; font-size: 14px; }
+.service-config .mcp-fields { padding: 4px 14px 14px; }
+.mcp-header-field { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 30px; align-items: center; }
+.mcp-tools { padding-top: 16px; border-top: 1px solid var(--soft-line); }
+.mcp-tools h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.mcp-tools h3 span { margin-left: 5px; color: var(--muted); font-size: 15px; font-weight: 500; }
+.mcp-tools .skills-search { width: 100%; margin: 10px 0 5px; }
+.tools-empty-hint { color: var(--muted); font-size: 13px; margin-top: 20px; }
+.mcp-tool-row {
+  padding: 14px 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+.mcp-tool-row + .mcp-tool-row { border-top: 1px solid var(--soft-line); }
+.mcp-tool-row strong { font-size: 15px; font-weight: 600; line-height: 20px; }
+.mcp-tool-row p { margin: 4px 0 0; white-space: pre-wrap; font-size: 13px; line-height: 20px; color: #616564; }
+.mcp-tool-row .clamped { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mcp-tool-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 0;
+  border: none;
+  background: transparent;
+}
+.mcp-tool-row button[aria-expanded=true] svg { transform: rotate(180deg); }
+@media (min-width: 1000px) {
+  .tools-page:has(.mcp-editor[open]) .skills-scroll { margin-right: clamp(480px, 44vw, 730px); }
+  .tools-page:has(.mcp-editor[open]) .skills-content { padding-inline: clamp(22px, 2.25vw, 40px); }
+  .tools-page:has(.mcp-editor[open]) .skills-toolbar .skills-search { width: clamp(145px, 16vw, 250px); }
+  .tools-page:has(.mcp-editor[open]) .skill-card { padding: 16px; gap: 8px; }
+}
+@media (max-width: 650px) {
+  .tools-page .skills-toolbar { flex-wrap: wrap; }
+  .tools-page .skills-toolbar .skills-search { order: 1; width: 100%; }
+  .tools-tabs-bar button { padding-inline: 10px; }
+}

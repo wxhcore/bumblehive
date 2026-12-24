@@ -52,7 +52,7 @@ test("settings draft updates only fields managed by settings", () => {
     project: "bumblehive",
   });
   assert.equal(Object.hasOwn(update.agent, "skill_names"), false);
-  assert.deepEqual(update.agent.tool_names, []);
+  assert.equal(Object.hasOwn(update.agent, "tool_names"), false);
   assert.deepEqual(update.generation.extra_body, {
     thinking: { type: "disabled" },
   });
@@ -63,13 +63,7 @@ test("settings draft updates only fields managed by settings", () => {
   assert.equal(update.runtime.max_iterations, 300);
   assert.equal(update.runtime.workspace, "/tmp/project");
   assert.equal(update.runtime.timezone, "Asia/Shanghai");
-  assert.deepEqual(update.mcp_servers, [
-    {
-      name: "docs",
-      url: "https://mcp.example.test",
-      headers: { Authorization: "" },
-    },
-  ]);
+  assert.equal(Object.hasOwn(update, "mcp_servers"), false);
 });
 
 test("configured timezone takes priority over the detected system timezone", () => {

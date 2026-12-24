@@ -11,20 +11,11 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  getModels,
-  getSettingsOptions,
-  refreshMcpServer,
-  refreshMcpServers,
-  testMcpServer,
-} from "../api/http";
+import { getModels } from "../api/http";
 import { detectSystemTimeZone } from "../lib/default-settings";
 import { confirmAction } from "../lib/platform";
 import type {
-  McpServerSettings,
   Settings,
-  SettingsOptions,
-  SettingsToolOption,
   SettingsUpdate,
 } from "../types/api";
 import {
@@ -38,27 +29,11 @@ import {
   settingsToDraft,
   type SettingsDraft,
 } from "./settings/draft";
-import {
-  buildToolSourceGroups,
-  type ToolSourceGroup,
-} from "./settings/tool-selection";
-import {
-  optionIsEnabled,
-  setOptionsEnabled,
-} from "./settings/selection";
 
 type SettingsPage =
   | "provider"
   | "context"
-  | "tools"
   | "runtime";
-
-type ToolSettingsTab = "tools" | "mcp";
-
-interface McpEditorState {
-  index: number | null;
-  server: McpServerSettings;
-}
 
 export interface SettingsViewHandle {
   requestClose: () => Promise<boolean>;
@@ -93,25 +68,12 @@ const NAV_ITEMS: Array<{
     keywords: "上下文 指令 instructions dynamic context prompt",
   },
   {
-    id: "tools",
-    label: "工具",
-    icon: "◇",
-    keywords: "工具 tools mcp 服务 server headers",
-  },
-  {
     id: "runtime",
     label: "运行环境",
     icon: "⌘",
     keywords: "运行 环境 workspace timezone context window 权限 路径",
   },
 ];
-
-const EMPTY_OPTIONS: SettingsOptions = {
-  skills: [],
-  skill_errors: [],
-  tools: [],
-  mcp_statuses: [],
-};
 
 const PAGE_COPY: Record<SettingsPage, { title: string; description: string }> = {
   provider: {
@@ -122,43 +84,11 @@ const PAGE_COPY: Record<SettingsPage, { title: string; description: string }> = 
     title: "上下文",
     description: "控制系统指令和每轮动态上下文的构建方式。",
   },
-  tools: {
-    title: "工具",
-    description: "管理模型可以使用的工具，以及外部 MCP 工具来源。",
-  },
   runtime: {
     title: "运行环境",
     description: "管理默认工作区、上下文预算和文件系统访问范围。",
   },
 };
-
-function updateMcpServer(
-  servers: McpServerSettings[],
-  index: number,
-  update: Partial<McpServerSettings>,
-): McpServerSettings[] {
-  return servers.map((server, item) =>
-    item === index ? { ...server, ...update } : server,
-  );
-}
-
-function sameMcpServer(
-  left: McpServerSettings | undefined,
-  right: McpServerSettings | undefined,
-): boolean {
-  if (!left || !right) return false;
-  const leftHeaders = Object.entries(left.headers).sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
-  const rightHeaders = Object.entries(right.headers).sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
-  return (
-    left.name === right.name &&
-    left.url === right.url &&
-    JSON.stringify(leftHeaders) === JSON.stringify(rightHeaders)
-  );
-}
 
 export function SettingsView({
   ref,
@@ -176,20 +106,10 @@ export function SettingsView({
   );
   const systemTimeZone = useMemo(detectSystemTimeZone, []);
   const [query, setQuery] = useState("");
-  const [toolTab, setToolTab] = useState<ToolSettingsTab>("tools");
-  const [toolSource, setToolSource] = useState("all");
-  const [toolSearch, setToolSearch] = useState("");
-  const [mcpSearch, setMcpSearch] = useState("");
-  const [mcpEditor, setMcpEditor] = useState<McpEditorState | null>(null);
-  const [mcpEditorError, setMcpEditorError] = useState<string | null>(null);
-  const [mcpTesting, setMcpTesting] = useState(false);
-  const [mcpRefreshing, setMcpRefreshing] = useState<string | null>(null);
   const [draft, setDraft] = useState<SettingsDraft>(() =>
     settingsToDraft(settings, systemTimeZone),
   );
   const [apiKey, setApiKey] = useState("");
-  const [options, setOptions] = useState<SettingsOptions>(EMPTY_OPTIONS);
-  const [optionsError, setOptionsError] = useState<string | null>(null);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
@@ -213,8 +133,6 @@ export function SettingsView({
     const nextDraft = settingsToDraft(settings, systemTimeZone);
     setDraft(nextDraft);
     setApiKey("");
-    setMcpEditor(null);
-    setMcpEditorError(null);
     baselineRef.current = draftSignature(nextDraft, "");
   }, [settings, systemTimeZone]);
 
@@ -229,20 +147,6 @@ export function SettingsView({
   useEffect(() => {
     if (page !== "provider") setModelPickerOpen(false);
   }, [page]);
-
-  useEffect(() => {
-    if (!mcpEditor) return;
-
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !mcpTesting) {
-        setMcpEditor(null);
-        setMcpEditorError(null);
-      }
-    }
-
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [mcpEditor, mcpTesting]);
 
   useLayoutEffect(() => {
     if (settingsContentRef.current) settingsContentRef.current.scrollTop = 0;
@@ -337,37 +241,8 @@ export function SettingsView({
     };
   }, [modelPickerOpen]);
 
-  useEffect(() => {
-    if (setupMode) {
-      setOptions(EMPTY_OPTIONS);
-      setOptionsError(null);
-      return;
-    }
-    let cancelled = false;
-    setOptionsError(null);
-    void getSettingsOptions()
-      .then((result) => {
-        if (!cancelled) setOptions(result);
-      })
-      .catch((reason) => {
-        if (!cancelled) {
-          setOptionsError(
-            reason instanceof Error ? reason.message : "无法读取工具列表",
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [settings, setupMode]);
-
   const signature = draftSignature(draft, apiKey);
   const dirty = signature !== baselineRef.current;
-  const mcpConfigDirty =
-    draft.mcpServers.length !== settings.mcp_servers.length ||
-    draft.mcpServers.some(
-      (server, index) => !sameMcpServer(server, settings.mcp_servers[index]),
-    );
   const pageCopy = setupMode
     ? {
         title: "连接模型",
@@ -381,29 +256,6 @@ export function SettingsView({
       `${item.label} ${item.keywords}`.toLowerCase().includes(normalized),
     );
   }, [query]);
-  const toolGroups = useMemo(
-    () =>
-      buildToolSourceGroups(
-        options.tools,
-        draft.mcpServers,
-        options.mcp_statuses,
-      ),
-    [draft.mcpServers, options.mcp_statuses, options.tools],
-  );
-  const activeToolGroup =
-    toolSource === "all"
-      ? null
-      : toolGroups.find((group) => group.id === toolSource) ?? null;
-
-  useEffect(() => {
-    if (
-      toolSource !== "all" &&
-      !toolGroups.some((group) => group.id === toolSource)
-    ) {
-      setToolSource("all");
-    }
-  }, [toolGroups, toolSource]);
-
   const visibleModels = useMemo(() => {
     const normalized = modelSearch.trim().toLowerCase();
     if (!normalized) return modelOptions;
@@ -512,8 +364,6 @@ export function SettingsView({
     const nextDraft = settingsToDraft(settings, systemTimeZone);
     setDraft(nextDraft);
     setApiKey("");
-    setMcpEditor(null);
-    setMcpEditorError(null);
     setError(null);
     setSavedMessage(null);
   }
@@ -561,170 +411,6 @@ export function SettingsView({
     } finally {
       setSaving(false);
     }
-  }
-
-  function setToolEnabled(
-    targetNames: string[],
-    enabled: boolean,
-  ) {
-    const availableNames = options.tools.map((tool) => tool.name);
-    setDraft((current) => ({
-      ...current,
-      context: {
-        ...current.context,
-        toolNames: setOptionsEnabled(
-          current.context.toolNames,
-          targetNames,
-          enabled,
-          availableNames,
-        ),
-      },
-    }));
-    setSavedMessage(null);
-  }
-
-  function openMcpEditor(index: number) {
-    const server = draft.mcpServers[index];
-    if (!server) return;
-    setMcpEditor({
-      index,
-      server: {
-        name: server.name,
-        url: server.url,
-        headers: { ...server.headers },
-      },
-    });
-    setMcpEditorError(null);
-  }
-
-  function addMcpServer() {
-    setMcpEditor({
-      index: null,
-      server: { name: "", url: "", headers: {} },
-    });
-    setMcpEditorError(null);
-  }
-
-  function updateMcpEditor(update: Partial<McpServerSettings>) {
-    setMcpEditor((current) =>
-      current
-        ? {
-            ...current,
-            server: { ...current.server, ...update },
-          }
-        : current,
-    );
-    setMcpEditorError(null);
-  }
-
-  async function applyMcpEditor() {
-    if (!mcpEditor) return;
-    const editor = mcpEditor;
-    const server = {
-      name: editor.server.name.trim(),
-      url: editor.server.url.trim(),
-      headers: { ...editor.server.headers },
-    };
-    if (!server.name) {
-      setMcpEditorError("请输入服务名称");
-      return;
-    }
-    if (!server.url) {
-      setMcpEditorError("请输入服务 URL");
-      return;
-    }
-    if (
-      draft.mcpServers.some(
-        (item, index) =>
-          index !== editor.index && item.name.trim() === server.name,
-      )
-    ) {
-      setMcpEditorError("MCP 服务名称不能重复");
-      return;
-    }
-
-    setMcpTesting(true);
-    setMcpEditorError(null);
-    try {
-      const originalName =
-        editor.index === null
-          ? undefined
-          : draft.mcpServers[editor.index]?.name.trim() || undefined;
-      const result = await testMcpServer({
-        server,
-        ...(originalName ? { original_name: originalName } : {}),
-      });
-      setDraft((current) => ({
-        ...current,
-        mcpServers:
-          editor.index === null
-            ? [...current.mcpServers, server]
-            : updateMcpServer(current.mcpServers, editor.index, server),
-      }));
-      setMcpEditor(null);
-      setMcpEditorError(null);
-      setSavedMessage(
-        `连接成功，发现 ${result.registered_tools.length} 个工具；保存设置后生效`,
-      );
-    } catch (reason) {
-      setMcpEditorError(
-        reason instanceof Error ? reason.message : "MCP 连接测试失败",
-      );
-    } finally {
-      setMcpTesting(false);
-    }
-  }
-
-  async function reloadMcp(target?: string) {
-    if (hasRunningSessions) {
-      setOptionsError("有任务正在运行，请等待任务完成后再刷新 MCP 服务");
-      return;
-    }
-    const refreshKey = target ?? "*";
-    setMcpRefreshing(refreshKey);
-    setOptionsError(null);
-    try {
-      const result = target
-        ? await refreshMcpServer(target)
-        : await refreshMcpServers();
-      setOptions(result);
-      const toolCount = target
-        ? result.mcp_statuses.find((item) => item.name === target)
-            ?.registered_tools.length ?? 0
-        : result.tools.filter((tool) => tool.source === "mcp").length;
-      setSavedMessage(
-        target
-          ? `${target} 已刷新，共 ${toolCount} 个工具`
-          : `MCP 服务已全部刷新，共 ${toolCount} 个工具`,
-      );
-    } catch (reason) {
-      setOptionsError(
-        reason instanceof Error ? reason.message : "MCP 服务刷新失败",
-      );
-      try {
-        setOptions(await getSettingsOptions());
-      } catch {
-        // Preserve the refresh error when status recovery also fails.
-      }
-    } finally {
-      setMcpRefreshing(null);
-    }
-  }
-
-  async function deleteMcpServer() {
-    if (!mcpEditor || mcpEditor.index === null) return;
-    if (!await confirmAction(`删除 MCP 服务“${mcpEditor.server.name}”？`)) return;
-    const removedIndex = mcpEditor.index;
-    setDraft((current) => ({
-      ...current,
-      mcpServers: current.mcpServers.filter(
-        (_, index) => index !== removedIndex,
-      ),
-    }));
-    setToolSource("all");
-    setMcpEditor(null);
-    setMcpEditorError(null);
-    setSavedMessage(null);
   }
 
   function renderProviderPage() {
@@ -951,264 +637,6 @@ export function SettingsView({
     );
   }
 
-  function renderToolRow(tool: SettingsToolOption) {
-    const enabled = optionIsEnabled(draft.context.toolNames, tool.name);
-    return (
-      <label className="tool-browser-row" key={tool.name}>
-        <span className="tool-browser-row-copy">
-          <strong>{tool.name}</strong>
-          <span title={tool.description}>
-            {tool.description || "暂无描述"}
-          </span>
-        </span>
-        <span className="tool-toggle">
-          <input
-            type="checkbox"
-            checked={enabled}
-            aria-label={`${enabled ? "关闭" : "开启"}工具 ${tool.name}`}
-            onChange={() => setToolEnabled([tool.name], !enabled)}
-          />
-          <span aria-hidden="true" />
-        </span>
-      </label>
-    );
-  }
-
-  function renderToolGroup(group: ToolSourceGroup, showHeading: boolean) {
-    const normalizedSearch = toolSearch.trim().toLowerCase();
-    const visibleTools = group.tools.filter((tool) =>
-      `${tool.name} ${tool.description}`
-        .toLowerCase()
-        .includes(normalizedSearch),
-    );
-    if (!visibleTools.length) return null;
-
-    return (
-      <section className="tool-browser-group" key={group.id}>
-        {showHeading ? (
-          <div className="tool-browser-group-heading">
-            <div>
-              {group.kind === "mcp" ? (
-                <span
-                  className={`status-dot${
-                    group.connected ? " connected" : ""
-                  }`}
-                />
-              ) : null}
-              <strong>{group.name}</strong>
-            </div>
-            <span>{group.tools.length} 个工具</span>
-          </div>
-        ) : null}
-        <div className="tool-browser-rows">
-          {visibleTools.map(renderToolRow)}
-        </div>
-      </section>
-    );
-  }
-
-  function renderToolBrowser() {
-    const selectedGroups = activeToolGroup ? [activeToolGroup] : toolGroups;
-    const targetTools = activeToolGroup?.tools ?? options.tools;
-    const targetNames = targetTools.map((tool) => tool.name);
-    const allTargetToolsEnabled =
-      targetNames.length > 0 &&
-      targetNames.every((name) =>
-        optionIsEnabled(draft.context.toolNames, name),
-      );
-    const enabledCount = targetNames.filter((name) =>
-      optionIsEnabled(draft.context.toolNames, name),
-    ).length;
-    const normalizedSearch = toolSearch.trim().toLowerCase();
-    const hasVisibleTools = selectedGroups.some((group) =>
-      group.tools.some((tool) =>
-        `${tool.name} ${tool.description}`
-          .toLowerCase()
-          .includes(normalizedSearch),
-      ),
-    );
-
-    return (
-      <div className="tool-browser">
-        <aside className="tool-source-rail" aria-label="工具来源">
-          <div className="tool-source-heading">工具来源</div>
-          <button
-            type="button"
-            className={toolSource === "all" ? "active" : ""}
-            onClick={() => setToolSource("all")}
-          >
-            <span className="tool-source-icon">⌘</span>
-            <span>全部工具</span>
-            <small>{options.tools.length}</small>
-          </button>
-          <button
-            type="button"
-            className={toolSource === "local" ? "active" : ""}
-            onClick={() => setToolSource("local")}
-          >
-            <span className="tool-source-icon">◇</span>
-            <span>内置工具</span>
-            <small>{toolGroups[0]?.tools.length ?? 0}</small>
-          </button>
-
-          {toolGroups.some((group) => group.kind === "mcp") ? (
-            <div className="tool-source-label">MCP 服务</div>
-          ) : null}
-          {toolGroups
-            .filter((group) => group.kind === "mcp")
-            .map((group) => (
-              <button
-                type="button"
-                key={group.id}
-                className={toolSource === group.id ? "active" : ""}
-                onClick={() => setToolSource(group.id)}
-              >
-                <span
-                  className={`status-dot${
-                    group.connected ? " connected" : ""
-                  }`}
-                />
-                <span title={group.name}>{group.name}</span>
-                <small>{group.tools.length}</small>
-              </button>
-            ))}
-        </aside>
-
-        <section className="tool-browser-main">
-          <header className="tool-browser-header">
-            <div>
-              <div className="tool-browser-title">
-                {activeToolGroup?.name ?? "全部工具"}
-              </div>
-              <div className="tool-browser-subtitle">
-                {activeToolGroup?.kind === "mcp"
-                  ? activeToolGroup.connected
-                    ? "服务已连接"
-                    : "服务未连接"
-                  : activeToolGroup
-                    ? "选择模型可使用的工具"
-                    : "按工具来源分组显示"}
-              </div>
-            </div>
-            <div className="tool-browser-actions">
-              {activeToolGroup?.kind === "mcp" &&
-              activeToolGroup.serverIndex !== null ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToolTab("mcp");
-                    openMcpEditor(activeToolGroup.serverIndex as number);
-                  }}
-                >
-                  管理服务
-                  <span aria-hidden="true">›</span>
-                </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={!targetNames.length}
-                onClick={() =>
-                  setToolEnabled(targetNames, !allTargetToolsEnabled)
-                }
-              >
-                {allTargetToolsEnabled ? "全部关闭" : "全部开启"}
-              </button>
-            </div>
-          </header>
-
-          <div className="tool-browser-scroll">
-            {hasVisibleTools ? (
-              selectedGroups.map((group) =>
-                renderToolGroup(group, !activeToolGroup),
-              )
-            ) : (
-              <div className="tool-browser-empty">
-                <span aria-hidden="true">◇</span>
-                <strong>
-                  {toolSearch.trim()
-                    ? "没有匹配的工具"
-                    : activeToolGroup?.kind === "mcp" &&
-                        !activeToolGroup.connected
-                      ? "该 MCP 服务尚未连接"
-                      : "当前没有可用工具"}
-                </strong>
-                <p>
-                  {activeToolGroup?.kind === "mcp" &&
-                  !activeToolGroup.connected
-                    ? "请前往 MCP 分页检查连接配置。"
-                    : "工具可用后会自动显示在这里。"}
-                </p>
-              </div>
-            )}
-          </div>
-
-          <footer className="tool-browser-footer">
-            <span>
-              已启用 {enabledCount} / {targetNames.length} 个工具
-            </span>
-            {draft.context.toolNames === null ? (
-              <span>新工具将自动启用</span>
-            ) : null}
-          </footer>
-        </section>
-      </div>
-    );
-  }
-
-  function renderToolsPage() {
-    const activeSearch = toolTab === "tools" ? toolSearch : mcpSearch;
-    return (
-      <div className="tool-page">
-        <div className="tool-page-toolbar">
-          <div className="tool-page-tabs" role="tablist" aria-label="工具设置">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={toolTab === "tools"}
-              className={toolTab === "tools" ? "active" : ""}
-              onClick={() => setToolTab("tools")}
-            >
-              工具 <span>{options.tools.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={toolTab === "mcp"}
-              className={toolTab === "mcp" ? "active" : ""}
-              onClick={() => setToolTab("mcp")}
-            >
-              MCP <span>{draft.mcpServers.length}</span>
-            </button>
-          </div>
-
-          <label className="tool-page-search">
-            <span aria-hidden="true" />
-            <input
-              value={activeSearch}
-              placeholder={toolTab === "tools" ? "搜索工具" : "搜索 MCP 服务"}
-              aria-label={
-                toolTab === "tools" ? "搜索工具" : "搜索 MCP 服务"
-              }
-              onChange={(event) =>
-                toolTab === "tools"
-                  ? setToolSearch(event.target.value)
-                  : setMcpSearch(event.target.value)
-              }
-            />
-          </label>
-        </div>
-
-        {optionsError ? (
-          <div className="settings-page-alert" role="alert">
-            无法读取当前工具列表：{optionsError}
-          </div>
-        ) : null}
-
-        {toolTab === "tools" ? renderToolBrowser() : renderMcpPage()}
-      </div>
-    );
-  }
-
   function renderRuntimePage() {
     return (
       <>
@@ -1294,367 +722,6 @@ export function SettingsView({
         </SettingsSection>
 
       </>
-    );
-  }
-
-  function renderMcpPage() {
-    const normalizedSearch = mcpSearch.trim().toLowerCase();
-    const visibleServers = draft.mcpServers
-      .map((server, index) => ({ server, index }))
-      .filter(({ server }) =>
-        `${server.name} ${server.url}`.toLowerCase().includes(normalizedSearch),
-      );
-
-    return (
-      <SettingsSection
-        title="MCP 服务"
-        description="连接外部工具来源；具体启用哪些工具请在“工具”分页中设置。"
-      >
-        <div className="mcp-service-list-heading">
-          <span>
-            {draft.mcpServers.length
-              ? `${draft.mcpServers.length} 个已配置服务`
-              : "尚未添加服务"}
-          </span>
-          <div className="mcp-service-list-actions">
-            <button
-              type="button"
-              title={
-                mcpConfigDirty
-                  ? "请先保存 MCP 配置"
-                  : "重新连接全部服务并获取最新工具"
-              }
-              disabled={
-                !draft.mcpServers.length ||
-                mcpConfigDirty ||
-                mcpRefreshing !== null ||
-                hasRunningSessions
-              }
-              onClick={() => void reloadMcp()}
-            >
-              <span
-                className={mcpRefreshing === "*" ? "mcp-refresh-spinning" : ""}
-                aria-hidden="true"
-              >
-                ↻
-              </span>
-              刷新全部
-            </button>
-            <button
-              type="button"
-              disabled={mcpRefreshing !== null}
-              onClick={addMcpServer}
-            >
-              <span aria-hidden="true">＋</span>
-              添加服务
-            </button>
-          </div>
-        </div>
-
-        {visibleServers.length ? (
-          <div className="mcp-service-list">
-            {visibleServers.map(({ server, index }) => {
-              const status = options.mcp_statuses.find(
-                (item) => item.name === server.name,
-              );
-              const persisted = sameMcpServer(
-                server,
-                settings.mcp_servers[index],
-              );
-              return (
-                <div
-                  className="mcp-service-row"
-                  key={`${index}-${server.name}`}
-                >
-                  <button
-                    type="button"
-                    className="mcp-service-main"
-                    onClick={() => openMcpEditor(index)}
-                  >
-                    <span
-                      className={`mcp-service-icon${
-                        status?.connected && persisted ? " connected" : ""
-                      }`}
-                      aria-hidden="true"
-                    >
-                      ⌁
-                    </span>
-                    <span className="mcp-service-copy">
-                      <strong>{server.name || "未命名 MCP 服务"}</strong>
-                      <span title={server.url}>
-                        {server.url || "尚未填写 URL"}
-                      </span>
-                    </span>
-                  </button>
-                  <span className="mcp-service-meta">
-                    <span>
-                      {!persisted
-                        ? "待保存"
-                        : status?.connected
-                        ? `已连接 · ${status.registered_tools.length} 个工具`
-                        : "未连接"}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className="mcp-service-refresh"
-                    aria-label={`刷新 ${server.name}`}
-                    title={
-                      persisted
-                        ? "重新连接并获取最新工具"
-                        : "请先保存 MCP 配置"
-                    }
-                    disabled={
-                      !persisted ||
-                      mcpRefreshing !== null ||
-                      hasRunningSessions
-                    }
-                    onClick={() => void reloadMcp(server.name)}
-                  >
-                    <span
-                      className={
-                        mcpRefreshing === server.name
-                          ? "mcp-refresh-spinning"
-                          : ""
-                      }
-                      aria-hidden="true"
-                    >
-                      ↻
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="mcp-service-disclosure"
-                    aria-label={`编辑 ${server.name}`}
-                    onClick={() => openMcpEditor(index)}
-                  >
-                    ›
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="settings-empty-state">
-            <div className="settings-empty-icon" aria-hidden="true">⌁</div>
-            <strong>
-              {mcpSearch.trim() ? "没有匹配的 MCP 服务" : "还没有配置 MCP 服务"}
-            </strong>
-            <span>
-              {mcpSearch.trim()
-                ? "尝试搜索其他名称或 URL。"
-                : "添加并保存服务后，它提供的工具会出现在工具分页中。"}
-            </span>
-          </div>
-        )}
-      </SettingsSection>
-    );
-  }
-
-  function renderMcpEditor() {
-    if (!mcpEditor) return null;
-    const headerEntries = Object.entries(mcpEditor.server.headers);
-    const status =
-      mcpEditor.index === null
-        ? null
-        : options.mcp_statuses.find(
-            (item) =>
-              item.name === draft.mcpServers[mcpEditor.index as number]?.name,
-          );
-
-    return (
-      <div
-        className="mcp-sheet-backdrop"
-        role="presentation"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !mcpTesting) {
-            setMcpEditor(null);
-            setMcpEditorError(null);
-          }
-        }}
-      >
-        <section
-          className="mcp-sheet"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="mcp-sheet-title"
-        >
-          <header className="mcp-sheet-header">
-            <div>
-              <h2 id="mcp-sheet-title">
-                {mcpEditor.index === null ? "添加 MCP 服务" : "MCP 服务设置"}
-              </h2>
-              <p>
-                {mcpTesting
-                  ? "正在测试连接并读取工具…"
-                  : status?.connected
-                  ? `已连接 · ${status.registered_tools.length} 个工具`
-                  : "完成时会测试连接；保存设置后生效"}
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="关闭 MCP 设置"
-              disabled={mcpTesting}
-              onClick={() => {
-                setMcpEditor(null);
-                setMcpEditorError(null);
-              }}
-            >
-              ×
-            </button>
-          </header>
-
-          <div className="mcp-sheet-body">
-            <div className="mcp-sheet-fields">
-              <label>
-                <span>名称</span>
-                <input
-                  value={mcpEditor.server.name}
-                  disabled={mcpTesting}
-                  placeholder="例如 github"
-                  autoFocus
-                  onChange={(event) =>
-                    updateMcpEditor({ name: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                <span>URL</span>
-                <input
-                  value={mcpEditor.server.url}
-                  disabled={mcpTesting}
-                  placeholder="https://example.com/mcp"
-                  onChange={(event) =>
-                    updateMcpEditor({ url: event.target.value })
-                  }
-                />
-              </label>
-            </div>
-
-            <div className="mcp-sheet-headers">
-              <div>
-                <span>HTTP Headers</span>
-                <small>已保存的值不会返回前端，留空表示保持不变</small>
-              </div>
-              {headerEntries.map(([name, value], headerIndex) => (
-                <div
-                  className="mcp-header-row"
-                  key={`${headerIndex}-${name}`}
-                >
-                  <input
-                    value={name}
-                    disabled={mcpTesting}
-                    placeholder="Authorization"
-                    aria-label="Header 名称"
-                    onChange={(event) => {
-                      const nextEntries = [...headerEntries];
-                      nextEntries[headerIndex] = [event.target.value, value];
-                      updateMcpEditor({
-                        headers: Object.fromEntries(nextEntries),
-                      });
-                    }}
-                  />
-                  <input
-                    type="password"
-                    value={value}
-                    disabled={mcpTesting}
-                    placeholder="已配置，留空表示不修改"
-                    aria-label={`${name || "Header"} 值`}
-                    onChange={(event) => {
-                      const nextEntries = [...headerEntries];
-                      nextEntries[headerIndex] = [name, event.target.value];
-                      updateMcpEditor({
-                        headers: Object.fromEntries(nextEntries),
-                      });
-                    }}
-                  />
-                  <button
-                    className="settings-icon-button"
-                    type="button"
-                    disabled={mcpTesting}
-                    aria-label="删除 Header"
-                    onClick={() =>
-                      updateMcpEditor({
-                        headers: Object.fromEntries(
-                          headerEntries.filter(
-                            (_, index) => index !== headerIndex,
-                          ),
-                        ),
-                      })
-                    }
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              <button
-                className="settings-add-button"
-                type="button"
-                disabled={
-                  mcpTesting || Object.hasOwn(mcpEditor.server.headers, "")
-                }
-                onClick={() =>
-                  updateMcpEditor({
-                    headers: { ...mcpEditor.server.headers, "": "" },
-                  })
-                }
-              >
-                <span aria-hidden="true">＋</span>
-                添加 Header
-              </button>
-            </div>
-
-            {mcpEditorError ? (
-              <div className="mcp-sheet-error" role="alert">
-                {mcpEditorError}
-              </div>
-            ) : null}
-          </div>
-
-          <footer className="mcp-sheet-footer">
-            <div>
-              {mcpEditor.index !== null ? (
-                <button
-                  className="mcp-sheet-delete"
-                  type="button"
-                  disabled={mcpTesting}
-                  onClick={deleteMcpServer}
-                >
-                  删除服务
-                </button>
-              ) : null}
-            </div>
-            <div>
-              <button
-                type="button"
-                disabled={mcpTesting}
-                onClick={() => {
-                  setMcpEditor(null);
-                  setMcpEditorError(null);
-                }}
-              >
-                取消
-              </button>
-              <button
-                className="primary"
-                type="button"
-                disabled={mcpTesting}
-                onClick={() => void applyMcpEditor()}
-              >
-                {mcpTesting ? (
-                  <>
-                    <span className="mcp-button-spinner" aria-hidden="true" />
-                    正在测试…
-                  </>
-                ) : (
-                  "完成"
-                )}
-              </button>
-            </div>
-          </footer>
-        </section>
-      </div>
     );
   }
 
@@ -1780,8 +847,6 @@ export function SettingsView({
         return renderProviderPage();
       case "context":
         return renderContextPage();
-      case "tools":
-        return renderToolsPage();
       case "runtime":
         return renderRuntimePage();
     }
@@ -1822,7 +887,6 @@ export function SettingsView({
                 aria-current={page === item.id ? "page" : undefined}
                 onClick={() => {
                   setPage(item.id);
-                  if (item.id === "tools") setToolTab("tools");
                   setQuery("");
                 }}
               >
@@ -1873,7 +937,6 @@ export function SettingsView({
         <div className="settings-page">
           {setupMode ? renderProviderPage() : renderPage()}
         </div>
-        {!setupMode ? renderMcpEditor() : null}
 
         <footer className="settings-savebar">
           <div className="settings-save-status">

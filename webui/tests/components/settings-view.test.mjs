@@ -43,7 +43,7 @@ test("settings editor exposes context navigation and every config domain", () =>
 
   assert.match(html, />上下文</);
   assert.doesNotMatch(html, />Agent</);
-  assert.match(html, />工具</);
+  assert.doesNotMatch(html, />工具</);
   assert.doesNotMatch(html, />技能</);
   assert.doesNotMatch(html, />技能与工具</);
   assert.match(html, />运行环境</);
