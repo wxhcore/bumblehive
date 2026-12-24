@@ -20,7 +20,6 @@ export interface SettingsDraft {
   context: {
     instructions: string;
     dynamicContextJson: string;
-    skillNames: string[] | null;
     toolNames: string[] | null;
   };
   runtime: {
@@ -68,7 +67,6 @@ export function settingsToDraft(
         null,
         2,
       ),
-      skillNames: settings.agent.skill_names ?? null,
       toolNames: settings.agent.tool_names ?? null,
     },
     runtime: {
@@ -189,7 +187,6 @@ export function draftToUpdate(
         draft.context.dynamicContextJson,
         "动态上下文",
       ),
-      skill_names: draft.context.skillNames,
       tool_names: draft.context.toolNames,
     },
     runtime: {

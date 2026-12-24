@@ -8,7 +8,7 @@ before(async () => {
   settingsDraft = await server.ssrLoadModule("/src/components/settings/draft.ts");
 });
 
-test("settings draft maps UI fields back to the complete config shape", () => {
+test("settings draft updates only fields managed by settings", () => {
   const draft = settingsDraft.settingsToDraft(
     {
       provider: {
@@ -51,7 +51,7 @@ test("settings draft maps UI fields back to the complete config shape", () => {
   assert.deepEqual(update.agent.dynamic_context, {
     project: "bumblehive",
   });
-  assert.deepEqual(update.agent.skill_names, ["review"]);
+  assert.equal(Object.hasOwn(update.agent, "skill_names"), false);
   assert.deepEqual(update.agent.tool_names, []);
   assert.deepEqual(update.generation.extra_body, {
     thinking: { type: "disabled" },

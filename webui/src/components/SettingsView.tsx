@@ -32,7 +32,6 @@ import {
   SettingRow,
   SettingsSection,
 } from "./settings/controls";
-import { SkillsSettings } from "./settings/SkillsSettings";
 import {
   draftSignature,
   draftToUpdate,
@@ -52,7 +51,6 @@ type SettingsPage =
   | "provider"
   | "context"
   | "tools"
-  | "skills"
   | "runtime";
 
 type ToolSettingsTab = "tools" | "mcp";
@@ -101,12 +99,6 @@ const NAV_ITEMS: Array<{
     keywords: "工具 tools mcp 服务 server headers",
   },
   {
-    id: "skills",
-    label: "技能",
-    icon: "✦",
-    keywords: "技能 skills skill 导入 上传 删除 能力",
-  },
-  {
     id: "runtime",
     label: "运行环境",
     icon: "⌘",
@@ -133,10 +125,6 @@ const PAGE_COPY: Record<SettingsPage, { title: string; description: string }> = 
   tools: {
     title: "工具",
     description: "管理模型可以使用的工具，以及外部 MCP 工具来源。",
-  },
-  skills: {
-    title: "技能",
-    description: "导入和管理本地技能，并选择模型可以使用哪些技能。",
   },
   runtime: {
     title: "运行环境",
@@ -1309,31 +1297,6 @@ export function SettingsView({
     );
   }
 
-  function renderSkillsPage() {
-    return (
-      <>
-        {optionsError ? (
-          <div className="settings-page-alert" role="alert">
-            无法读取当前技能列表：{optionsError}
-          </div>
-        ) : null}
-        <SkillsSettings
-          skills={options.skills}
-          errors={options.skill_errors}
-          selectedNames={draft.context.skillNames}
-          disabled={hasRunningSessions}
-          onSelectedNamesChange={(skillNames) =>
-            updateContext({ skillNames })
-          }
-          onOptionsChange={(nextOptions) => {
-            setOptions(nextOptions);
-            setOptionsError(null);
-          }}
-        />
-      </>
-    );
-  }
-
   function renderMcpPage() {
     const normalizedSearch = mcpSearch.trim().toLowerCase();
     const visibleServers = draft.mcpServers
@@ -1819,8 +1782,6 @@ export function SettingsView({
         return renderContextPage();
       case "tools":
         return renderToolsPage();
-      case "skills":
-        return renderSkillsPage();
       case "runtime":
         return renderRuntimePage();
     }

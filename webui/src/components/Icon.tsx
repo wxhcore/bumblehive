@@ -1,6 +1,13 @@
 import type { SVGProps } from "react";
 
 const paths = {
+  refresh: "M20 11a8 8 0 1 0-2 6M20 4v7h-7",
+  puzzle: "M4 5h4a3 3 0 1 1 6 0h4a1 1 0 0 1 1 1v4a3 3 0 1 1 0 6v4a1 1 0 0 1-1 1h-4a3 3 0 0 0-6 0H4a1 1 0 0 1-1-1v-4a3 3 0 1 0 0-6V6a1 1 0 0 1 1-1Z",
+  upload: "M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",
+  plus: "M12 5v14M5 12h14",
+  lock: "M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z",
+  trash: "M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7",
+  archive: "M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8Zm0 0v6h6M9 2v2h2v2H9v2h2v2H9v2h2v2H9v3h3v-3h-1",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 6.8V12l3.4 2",
   filter: "M3 6h18M6 12h12M10 18h4",
   warning: "M10.3 4.1a2 2 0 0 1 3.4 0l8.1 14A2 2 0 0 1 20.1 21H3.9a2 2 0 0 1-1.7-2.9Z M12 9v5m0 3h.01",

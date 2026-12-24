@@ -1,3 +1,4 @@
+import { SkillsView } from "./components/SkillsView";
 import { SchedulesView } from "./components/SchedulesView";
 import { ServerSocket } from "./api/chat-socket";
 import { readApprovalMode, writeApprovalMode } from "./lib/approval-mode";
@@ -89,7 +90,7 @@ export default function App() {
   const [savingMode, setSavingMode] = useState(false);
   const [approvalMode, setApprovalMode] = useState(readApprovalMode);
 
-  const [showSchedules, setShowSchedules] = useState(false);
+  const [panel, setPanel] = useState<"schedules" | "skills" | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [focusSettingsWorkspace, setFocusSettingsWorkspace] =
     useState(false);
@@ -244,7 +245,7 @@ export default function App() {
     writeSelectedWorkspace(selectedWorkspace);
   }, [selectedWorkspace]);
 
-  const newChatShortcut = useStableCallback(() => { if (bootstrapStatus === "ready" && !showSettings && !showSchedules) void newChat(); });
+  const newChatShortcut = useStableCallback(() => { if (bootstrapStatus === "ready" && !showSettings && !panel) void newChat(); });
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
@@ -300,14 +301,14 @@ export default function App() {
 
   async function newChat(requestedWorkspace?: string | null) {
     if (!settings || !isProviderConfigured(settings)) {
-      setShowSchedules(false);
+      setPanel(null);
       setShowSettings(true);
       notify("请先完成 Base URL、API Key 和模型设置");
       return;
     }
     const workspace = requestedWorkspace?.trim() || newChatWorkspace();
     if (!workspace) {
-      setShowSchedules(false);
+      setPanel(null);
       setShowSettings(true);
       notify("请先在设置中添加工作空间");
       return;
@@ -451,7 +452,7 @@ export default function App() {
       const workspace = await pickWorkspaceDirectory();
       if (workspace === undefined) {
         setFocusSettingsWorkspace(true);
-        setShowSchedules(false);
+        setPanel(null);
         setShowSettings(true);
         notify("请在设置中填写工作区路径");
         return;
@@ -527,7 +528,7 @@ export default function App() {
     const task = input.trim();
     if (!task) return;
     if (!settings || !isProviderConfigured(settings)) {
-      setShowSchedules(false);
+      setPanel(null);
       setShowSettings(true);
       notify("请先完成 Base URL、API Key 和模型设置");
       return;
@@ -543,7 +544,7 @@ export default function App() {
       if (!sessionId) {
         const workspace = newChatWorkspace();
         if (!workspace) {
-          setShowSchedules(false);
+          setPanel(null);
           setShowSettings(true);
           notify("请先在设置中添加工作空间");
           return;
@@ -672,7 +673,7 @@ export default function App() {
     ++sessionSelectionVersionRef.current;
     setLoadingSessionId(null);
     setFocusSettingsWorkspace(false);
-    setShowSchedules(false);
+    setPanel(null);
     setShowSettings(true);
   });
   function selectApprovalMode(mode: ApprovalMode) {
@@ -701,7 +702,7 @@ export default function App() {
       <DesktopTitlebar
           nativeDrag={isMacDesktop}
           collapsed={sidebar.compact ? !searchOpen : sidebarCollapsed}
-          hideSidebarToggle={settingsMode || showSchedules}
+          hideSidebarToggle={settingsMode || panel !== null}
           onToggleSidebar={() => {
             if (sidebar.compact) { setSidebarCollapsed(false); setSearchOpen((open) => !open); }
             else setSidebarCollapsed((collapsed) => !collapsed);
@@ -711,7 +712,7 @@ export default function App() {
               ? initialSetupMode
                 ? "连接模型"
                 : "设置"
-              : showSchedules ? "" : activeSessionTitle
+              : panel ? "" : activeSessionTitle
           }
         />
       <div className="workbench">
@@ -719,22 +720,24 @@ export default function App() {
           settingsOpen={settingsMode}
           sidebarCollapsed={sidebarCollapsed || sidebar.compact}
           disabled={bootstrapStatus !== "ready"}
-          schedulesOpen={showSchedules}
-          onSchedules={async () => {
+          panel={panel}
+          onOpenPanel={async (next) => {
             if (settingsMode && !await settingsViewRef.current?.requestClose()) return;
+            ++sessionSelectionVersionRef.current;
+            setLoadingSessionId(null);
             setSearchOpen(false);
-            setShowSchedules(true);
+            setPanel(next);
           }}
-          onChat={() => { setShowSchedules(false); if (settingsMode) void settingsViewRef.current?.requestClose(); }}
+          onChat={() => { setPanel(null); if (settingsMode) void settingsViewRef.current?.requestClose(); }}
           onSearch={async () => {
             if (settingsMode && !await settingsViewRef.current?.requestClose()) return;
-            setShowSchedules(false);
+            setPanel(null);
             searchTriggerRef.current = document.activeElement as HTMLElement;
             setSidebarCollapsed(false);
             setSearchOpen(true);
           }}
           onSettings={handleSidebarOpenSettings}
-          onNewChat={() => { setShowSchedules(false); handleSidebarNewChat(); }}
+          onNewChat={() => { setPanel(null); handleSidebarNewChat(); }}
         />}
         <div className="content-panel">
       {settingsMode && settings ? (
@@ -751,12 +754,13 @@ export default function App() {
           onSave={saveSettings}
         /></div>
       ) : null}
-        {showSchedules && !settingsMode && <SchedulesView workspace={activeWorkspace} onSession={id => {
-          setShowSchedules(false);
+        {panel === "skills" && !settingsMode && <SkillsView disabled={hasRunningSessions} notify={notify} />}
+        {panel === "schedules" && !settingsMode && <SchedulesView workspace={activeWorkspace} onSession={id => {
+          setPanel(null);
           void loadSessions().catch(() => notify("会话列表刷新失败"));
           void selectSession(id);
         }} />}
-        <div className="chat-workspace" hidden={settingsMode || showSchedules}>
+        <div className="chat-workspace" hidden={settingsMode || panel !== null}>
           <button className="sidebar-scrim" type="button" aria-label="关闭项目搜索" onClick={() => setSearchOpen(false)} />
           <Sidebar
             workspaces={workspaceRegistry.items}
@@ -774,7 +778,7 @@ export default function App() {
             onRemoveWorkspace={handleSidebarRemoveWorkspace}
             onSelectSession={handleSidebarSelectSession}
             onDeleteSession={handleSidebarDeleteSession}
-            visible={!showSchedules && !settingsMode && !sidebarCollapsed}
+            visible={!panel && !settingsMode && !sidebarCollapsed}
             searchOpen={searchOpen}
             onSearchOpenChange={(open) => {
               if (open) searchTriggerRef.current = document.activeElement as HTMLElement;

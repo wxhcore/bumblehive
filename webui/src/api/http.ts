@@ -157,3 +157,34 @@ export async function deleteSession(sessionId: string): Promise<string[]> {
   );
   return response.deleted_session_ids;
 }
+
+export interface SkillDocument {
+  name: string;
+  description: string;
+  instructions: string;
+  revision?: string;
+}
+
+function skillUrl(name: string) {
+  return `/api/v1/skills/${encodeURIComponent(name)}`;
+}
+
+export function getSkill(name: string) {
+  return request<SkillDocument>(skillUrl(name));
+}
+
+export function saveSkill(document: SkillDocument, enabled: boolean) {
+  const { name, revision, description, instructions } = document;
+  const fields = { description, instructions, enabled };
+  return revision
+    ? request<SettingsOptions>(skillUrl(name), jsonInit("PUT", { ...fields, revision }))
+    : request<SettingsOptions>("/api/v1/skills", jsonInit("POST", { ...fields, name }));
+}
+
+export function setSkillEnabled(name: string | null, enabled: boolean) {
+  return request<SettingsOptions>(name === null ? "/api/v1/skills" : skillUrl(name) + "/enabled", jsonInit("PUT", { enabled }));
+}
+
+export function revealSkill(name: string) {
+  return request(skillUrl(name) + "/reveal", { method: "POST" });
+}

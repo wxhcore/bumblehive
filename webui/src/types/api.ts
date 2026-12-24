@@ -87,6 +87,7 @@ export interface McpServerStatus {
 }
 
 export interface SettingsOptions {
+  skill_names?: string[] | null;
   skills: SettingsSkillOption[];
   skill_errors: Array<{ path: string; message: string }>;
   tools: SettingsToolOption[];
