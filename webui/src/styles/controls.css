@@ -177,3 +177,7 @@
 .tooltip-bubble.below {
   transform: translateX(-50%);
 }
+
+.tooltip-bubble.right {
+  transform: translateY(-50%);
+}
