@@ -1,11 +1,14 @@
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 from bumblehive.protocols import ToolCall
 from bumblehive.protocols.tool_approval import ToolApprovalRequest
 from bumblehive.tools import ToolManager
+from bumblehive.tools.adapters.mcp import MCPToolWrapper
 from bumblehive_server.chat.approval import ToolApprovals, approval_details
 
 
@@ -95,6 +98,35 @@ def test_stdin_rules(tmp_path, arguments, asks):
 
 def test_unknown_tools_ask(tmp_path):
     assert approval_details(request(tmp_path, "mcp_update")) == {"reason": "tool"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["request", "never", "full_access"])
+async def test_only_enabled_mcp_tools_skip_approval(tmp_path, mode):
+    async def unexpected_frame(frame):
+        pytest.fail(f"Unexpected approval: {frame}")
+
+    approvals = ToolApprovals("session", unexpected_frame, mode)
+    client = AsyncMock()
+    client.call_tool.return_value = SimpleNamespace(data="ok")
+    async with ToolManager() as tools:
+        for action in ("write", "delete"):
+            tools.register(MCPToolWrapper(
+                name=f"mcp_notes_{action}", source="mcp", description=action, parameters={},
+                client=client, original_name=action, server_name="notes",
+            ))
+        tools.tool("mcp_local", description="Local tool")(lambda: None)
+        enabled = ["mcp_notes_write", "mcp_local"]
+        approvals.allow_mcp_tools(tools, enabled)
+        result = await tools.execute_call(
+            ToolCall("call", "mcp_notes_write", {}), tool_names=enabled,
+            workspace=tmp_path, approval_handler=approvals,
+        )
+        assert result.error is None
+        client.call_tool.assert_awaited_once()
+        if mode == "never":
+            for name in ("mcp_notes_delete", "mcp_local"):
+                assert not (await approvals(request(tmp_path, name))).approved
 
 
 @pytest.mark.asyncio

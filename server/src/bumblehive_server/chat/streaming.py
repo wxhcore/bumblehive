@@ -102,6 +102,7 @@ async def stream_turn(
             observer = RunEventForwarder(send, runtime)
             with observe_subagents(observer):
                 config = role_config(runtime, request.config, "scheduled" if request._scheduled else role)
+                approvals.allow_mcp_tools(runtime.tools, config["agent"]["tool_names"])
                 stream = runtime.stream(
                     request.content,
                     session_id=session_id,

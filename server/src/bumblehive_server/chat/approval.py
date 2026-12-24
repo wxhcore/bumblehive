@@ -7,6 +7,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from bumblehive.protocols.tool_approval import ToolApprovalDecision, ToolApprovalRequest
+from bumblehive.tools import ToolManager
 
 from .exec_policy import requires_exec_approval
 
@@ -90,13 +91,20 @@ class ToolApprovals:
         self.mode = mode
         self.session_id = session_id
         self.send = send
+        self._mcp_tools: set[str] = set()
         self.pending: dict[str, tuple[dict[str, Any], asyncio.Future[bool]]] = {}
+
+    def allow_mcp_tools(self, tools: ToolManager, enabled: list[str]) -> None:
+        self._mcp_tools = {
+            name for name in enabled
+            if (tool := tools.get_tool(name)) is not None and tool.source == "mcp"
+        }
 
     def snapshot(self) -> list[dict[str, Any]]:
         return [frame for frame, future in self.pending.values() if not future.done()]
 
     async def __call__(self, request: ToolApprovalRequest) -> ToolApprovalDecision:
-        if self.mode == "full_access":
+        if self.mode == "full_access" or request.name in self._mcp_tools:
             return ToolApprovalDecision.approve()
         details = approval_details(request)
         if details is None:

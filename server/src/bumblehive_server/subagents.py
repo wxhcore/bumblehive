@@ -218,6 +218,7 @@ class SubagentTasks:
                 parent = self._controller(entry.parent_session_id)
                 with parent.worker_approvals(entry.session_id, entry.title) as (approvals, inherited):
                     config = role_config(runtime, inherited, "worker", delegated=True)
+                    approvals.allow_mcp_tools(runtime.tools, config["agent"]["tool_names"])
                     config["runtime"] = {**(config.get("runtime") or {}), "workspace": entry.workspace}
                     remaining: list[str] = []
                     while True:
