@@ -673,6 +673,7 @@
 .agent-mode label:has(:focus-visible) { outline: 2px solid currentColor; border-radius: 99px; }
 .agent-mode:disabled { opacity: .55; }
 .agent-mode:disabled label { cursor: default; }
+.agent-mode[aria-busy="true"] label, .send-button[aria-disabled="true"] { cursor: progress; }
 @media (prefers-reduced-motion: reduce) {
   .agent-mode::before { transition: none; }
 }

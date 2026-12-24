@@ -17,6 +17,7 @@ import { ModelOptions } from "./ModelOptions";
 interface ComposerProps {
   superMode: boolean;
   modeLocked: boolean;
+  modeSaving?: boolean;
   isWorker: boolean;
   onSelectMode: (multi: boolean) => void;
   approvalSlot?: ReactNode;
@@ -42,7 +43,7 @@ interface ComposerProps {
 }
 
 export const Composer = memo(function Composer({
-  superMode, modeLocked, isWorker, onSelectMode,
+  superMode, modeLocked, modeSaving = false, isWorker, onSelectMode,
   approvalSlot,
   questionSlot,
   pendingMessages = [],
@@ -108,7 +109,7 @@ export const Composer = memo(function Composer({
   }, [hasApproval]);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (hasApproval || disabled || scheduled || disconnected || isStopping) return;
+    if (hasApproval || disabled || modeSaving || scheduled || disconnected || isStopping) return;
     onSubmit();
   }
 
@@ -195,11 +196,12 @@ export const Composer = memo(function Composer({
             {isWorker ? <span className="worker-label">Worker</span> : (
               <fieldset className="agent-mode" aria-label="会话模式"
                 disabled={disabled || modeLocked || disconnected}
+                aria-busy={modeSaving}
                 title={modeLocked ? "当前会话和 Worker 空闲后可切换" : undefined}
                 data-multi={superMode}>
                 {["Single", "Multi"].map((label) => (
                   <label key={label}>
-                    <input type="radio" name="agent-mode" value={label}
+                    <input type="radio" name="agent-mode" value={label} disabled={modeSaving}
                       checked={Boolean(superMode) === (label === "Multi")}
                       onChange={() => onSelectMode(label === "Multi")} />
                     {label}
@@ -243,6 +245,7 @@ export const Composer = memo(function Composer({
             ) : null}
             <button
               className="send-button"
+              aria-disabled={modeSaving || undefined}
               type={isStreaming ? "button" : "submit"}
               disabled={
                 disabled || disconnected || isStopping || (!isStreaming && !value.trim())

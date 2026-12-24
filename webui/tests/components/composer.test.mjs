@@ -99,3 +99,16 @@ test("Single and Multi belong to the root chat and lock while its workers run", 
   assert.match(worker, />Worker</);
   assert.doesNotMatch(worker, /class="agent-mode"/);
 });
+
+test("saving the chat mode only locks the radios and guards submission", async () => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const html = renderToStaticMarkup(createElement(Composer, {
+    modeSaving: true, modeLocked: false, superMode: true, isWorker: false,
+    value: "草稿", model: "model", models: [], approvalMode: "request",
+    disabled: false, modelSwitchDisabled: false, isStreaming: false,
+  }));
+  assert.match(html, /aria-busy="true"[^>]*data-multi="true"/);
+  assert.equal((html.match(/<input[^>]*type="radio"[^>]*disabled/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /<textarea[^>]*disabled|<button[^>]* (?:class="model-button"|aria-label="审批模式：请求批准")[^>]* disabled/);
+  assert.match(html, /class="send-button" aria-disabled="true"/);
+});

@@ -87,8 +87,9 @@ export default function App() {
   const [pendingSessionInfo, setPendingSessionInfo] = useState<
     ReadonlyMap<string, PendingSessionInfo>
   >(() => new Map());
-  const [input, setInput] = useState("");
-  const [savingMode, setSavingMode] = useState(false);
+  const [drafts, setDrafts] = useState(() => new Map<string | null, string>());
+  const [draftMulti, setDraftMulti] = useState(false);
+  const [pendingMode, setPendingMode] = useState<{ sessionId: string; multi: boolean } | null>(null);
   const [approvalMode, setApprovalMode] = useState(readApprovalMode);
 
   const [panel, setPanel] = useState<"schedules" | "skills" | "tools" | null>(null);
@@ -150,7 +151,6 @@ export default function App() {
     messages,
     runningSessionIds: chatRunningIds,
     backgroundSessionIds,
-    setCachedSessionMessages,
     startRun,
     stopActiveRun,
     stoppingSessionIds,
@@ -246,7 +246,7 @@ export default function App() {
     writeSelectedWorkspace(selectedWorkspace);
   }, [selectedWorkspace]);
 
-  const newChatShortcut = useStableCallback(() => { if (bootstrapStatus === "ready" && !showSettings && !panel) void newChat(); });
+  const newChatShortcut = useStableCallback(() => { if (bootstrapStatus === "ready" && !showSettings && !panel) newChat(); });
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
@@ -300,7 +300,7 @@ export default function App() {
     );
   }
 
-  async function newChat(requestedWorkspace?: string | null) {
+  function newChat(requestedWorkspace?: string) {
     if (!settings || !isProviderConfigured(settings)) {
       setPanel(null);
       setShowSettings(true);
@@ -309,44 +309,20 @@ export default function App() {
     }
     const workspace = requestedWorkspace?.trim() || newChatWorkspace();
     if (!workspace) {
-      setPanel(null);
-      setShowSettings(true);
-      notify("请先在设置中添加工作空间");
+      void addWorkspace();
       return;
     }
-    const selectionVersion = ++sessionSelectionVersionRef.current;
-    setLoadingSessionId(null);
-    try {
-      const reusableSessionId = blankSessions.reusableSession(workspace);
-      if (reusableSessionId) {
-        rememberWorkspace(workspace);
-        setSelectedWorkspace(workspace);
-        if (reusableSessionId !== activeSessionId) {
-          displaySession(reusableSessionId, []);
-          setInput("");
-        }
-        setShowSettings(false);
-        focusComposer();
-        return;
-      }
 
-      const created = await blankSessions.create(workspace);
-      setCachedSessionMessages(created.session_id, []);
-      setPendingSessionInfo((current) =>
-        new Map(current).set(created.session_id, {
-          workspace: created.workspace,
-        }),
-      );
-      rememberWorkspace(created.workspace, Date.now() / 1000);
-      if (selectionVersion !== sessionSelectionVersionRef.current) return;
-      setSelectedWorkspace(created.workspace);
-      displaySession(created.session_id, []);
-      setInput("");
-      setShowSettings(false);
-      focusComposer();
-    } catch (error) {
-      if (selectionVersion === sessionSelectionVersionRef.current) notify(error instanceof Error ? error.message : "新建会话失败");
-    }
+    // Switching projects in an unsent draft should not create empty sessions.
+    ++sessionSelectionVersionRef.current;
+    setLoadingSessionId(null);
+    const blankId = blankSessions.reusableSession(workspace);
+    rememberWorkspace(workspace);
+    setSelectedWorkspace(workspace);
+    if (activeSessionId !== blankId) displaySession(blankId, []);
+    setSearchOpen(false);
+    setShowSettings(false);
+    focusComposer();
   }
 
   async function selectSession(sessionId: string) {
@@ -409,6 +385,11 @@ export default function App() {
         blankSessions.release(deletedId);
       }
       forgetSessions(deletedSessionIds);
+      setDrafts((current) => {
+        const next = new Map(current);
+        deletedSessionIds.forEach((id) => next.delete(id));
+        return next;
+      });
       setSessions((current) =>
         current.filter(
           (session) => !deletedSessionIds.has(session.session_id),
@@ -460,11 +441,7 @@ export default function App() {
       }
       if (!workspace) return;
 
-      rememberWorkspace(workspace, Date.now() / 1000, true);
-      setSelectedWorkspace(workspace);
-      displaySession(null, []);
-      setInput("");
-      setShowSettings(false);
+      newChat(workspace);
     } catch (error) {
       notify(
         error instanceof Error ? error.message : "工作空间目录选择失败",
@@ -485,7 +462,6 @@ export default function App() {
     );
     if (workspaceKey(workspaceForSession(activeSessionId)) === key) {
       displaySession(null, []);
-      setInput("");
     }
     if (workspaceKey(selectedWorkspace) === key) {
       setSelectedWorkspace(remaining[0]?.path ?? null);
@@ -499,28 +475,41 @@ export default function App() {
   const branchRunning = Boolean(activeSessionId &&
     [...sessionBranchIds(activeSessionId, sessions, pendingSessionInfo)].some(isSessionRunning));
 
+  // A new draft follows project changes. Existing conversations and Bees keep separate drafts.
+  const draftId = messages.length || isWorker || branchRunning || pendingMessages.length
+    ? activeSessionId
+    : null;
+  const input = drafts.get(draftId) ?? "";
+  function setInput(value: string, restoreIfEmpty = false) {
+    setDrafts((current) => {
+      if (restoreIfEmpty && current.has(draftId)) return current;
+      const next = new Map(current);
+      if (value) next.set(draftId, value);
+      else next.delete(draftId);
+      return next;
+    });
+  }
+
+  const savingMode = pendingMode?.sessionId === activeSessionId;
+  const multiMode = activeSessionId
+    ? Boolean(selectedSession?.super_mode ?? pendingSessionInfo.get(activeSessionId)?.superMode)
+    : draftMulti;
+
   async function selectAgentMode(multi: boolean) {
-    if (savingMode || branchRunning || isWorker || multi === Boolean(selectedSession?.super_mode)) return;
-    const version = sessionSelectionVersionRef.current;
-    setSavingMode(true);
+    if (branchRunning || isWorker || multi === multiMode) return;
+    if (!activeSessionId) {
+      setDraftMulti(multi);
+      return;
+    }
+    if (pendingMode) return;
+    setPendingMode({ sessionId: activeSessionId, multi });
     try {
-      let id = activeSessionId;
-      if (!id) {
-        const workspace = newChatWorkspace();
-        if (!workspace) throw new Error("请先选择工作空间");
-        const created = await blankSessions.create(workspace);
-        id = created.session_id;
-        if (version === sessionSelectionVersionRef.current) {
-          setSelectedWorkspace(created.workspace);
-          displaySession(id, []);
-        }
-      }
-      await setSuperMode(id, multi);
+      await setSuperMode(activeSessionId, multi);
       await loadSessions();
     } catch (error) {
       notify(error instanceof Error ? error.message : "模式切换失败");
     } finally {
-      setSavingMode(false);
+      setPendingMode(null);
     }
   }
 
@@ -534,48 +523,46 @@ export default function App() {
       return;
     }
 
+    const selectionVersion = sessionSelectionVersionRef.current;
     let sessionId = activeSessionId;
-    let taskWorkspace =
-      workspaceForSession(sessionId) ??
-      selectedWorkspace ??
-      settings.runtime.workspace ??
-      null;
+    let taskWorkspace = newChatWorkspace();
+    if (!sessionId && !taskWorkspace) {
+      await addWorkspace();
+      return;
+    }
+
+    setInput("");
     try {
       if (!sessionId) {
-        const workspace = newChatWorkspace();
-        if (!workspace) {
-          setPanel(null);
-          setShowSettings(true);
-          notify("请先在设置中添加工作空间");
-          return;
-        }
-        const created = await blankSessions.create(
-          workspace,
-        );
+        const created = await blankSessions.create(taskWorkspace);
         sessionId = created.session_id;
+        if (draftMulti) await setSuperMode(sessionId, true);
         taskWorkspace = created.workspace;
         rememberWorkspace(created.workspace, Date.now() / 1000);
-        setSelectedWorkspace(created.workspace);
-        displaySession(created.session_id, []);
+        if (selectionVersion === sessionSelectionVersionRef.current) {
+          setSelectedWorkspace(created.workspace);
+          setDraftMulti(false);
+          displaySession(created.session_id, []);
+        }
         setPendingSessionInfo((current) =>
           new Map(current).set(created.session_id, {
             workspace: created.workspace,
+            superMode: draftMulti,
           }),
         );
       }
 
       blankSessions.release(sessionId);
-      setInput("");
       const sent = await startRun({
         sessionId,
         task,
-        workspace: taskWorkspace,
+        workspace: taskWorkspace ?? settings.runtime.workspace ?? null,
         approvalMode,
         fallbackMessages: messages,
       });
-      if (!sent) setInput((current) => current || task);
+      if (!sent) setInput(task, true);
     } catch (error) {
-      setInput((current) => current || task);
+      setInput(task, true);
       notify(error instanceof Error ? error.message : "消息发送失败");
     }
   }
@@ -597,7 +584,6 @@ export default function App() {
     }
     if (workspaceChanged) {
       displaySession(null, []);
-      setInput("");
     }
     void loadAvailableModels(saved);
     setFocusSettingsWorkspace(false);
@@ -652,12 +638,12 @@ export default function App() {
     selectedWorkspace?.trim() ??
     workspaceForSession(activeSessionId) ??
     null;
-  const handleSidebarNewChat = useStableCallback(() => void newChat());
+  const handleSidebarNewChat = useStableCallback(() => newChat());
   const handleSidebarAddWorkspace = useStableCallback(
     () => void addWorkspace(),
   );
   const handleSidebarNewChatInWorkspace = useStableCallback(
-    (workspace: string) => void newChat(workspace),
+    (workspace: string) => newChat(workspace),
   );
   const handleCopyWorkspacePath = useStableCallback(async (workspace: string) => {
     try {
@@ -853,7 +839,8 @@ export default function App() {
                   <HomeView />
                 )}
                 <Composer
-                  superMode={Boolean(selectedSession?.super_mode)}
+                  superMode={savingMode ? pendingMode.multi : multiMode}
+                  modeSaving={savingMode}
                   isWorker={isWorker}
                   modeLocked={branchRunning}
                   scheduled={Boolean(activeSessionId && scheduledIds.has(activeSessionId))}
@@ -890,7 +877,7 @@ export default function App() {
                   model={settings.provider.model ?? ""}
                   models={selectableModels}
                   modelSwitching={modelSwitching}
-                  disabled={savingMode || bootstrapStatus !== "ready" || Boolean(activeSessionId && backgroundSessionIds.has(activeSessionId))}
+                  disabled={bootstrapStatus !== "ready" || Boolean(activeSessionId && backgroundSessionIds.has(activeSessionId))}
                   isStreaming={isViewingRunningSession}
                   isStopping={isViewingStoppingSession}
                   modelSwitchDisabled={hasRunningSessions || modelSwitching}

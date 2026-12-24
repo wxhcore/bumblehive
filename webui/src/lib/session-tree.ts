@@ -2,6 +2,7 @@ import type { SessionSummary } from "../types/api";
 
 export interface PendingSessionInfo {
   workspace: string;
+  superMode?: boolean;
   title?: string;
   parentSessionId?: string;
 }
