@@ -655,6 +655,7 @@ async def test_runtime_service_exposes_settings_choices(tmp_path) -> None:
     )
 
     assert service.settings_options() == {
+        "skill_names": None,
         "skills": [
             {
                 "name": "review",

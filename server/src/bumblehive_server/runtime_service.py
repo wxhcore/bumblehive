@@ -4,7 +4,7 @@ import logging
 import os
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -28,6 +28,7 @@ from .schedules.tools import register_schedule_tools
 from .chat.ask_user import register_ask_user_tool
 from .logging_utils import elapsed_since, safe_log_value
 from .session_reader import SessionReader
+from .skill_editor import EditedSkill, NewSkill, read_skill, skill_path, write_skill
 from .subagents import SubagentTasks, register_subagent_tool
 
 
@@ -365,43 +366,101 @@ class RuntimeService:
         )
         return registered
 
+    def _idle_runtime(self) -> BumblehiveRuntime:
+        if self._runtime is None:
+            raise RuntimeNotStartedError("runtime is not started")
+        if self._active_runs:
+            raise RuntimeBusyError("runtime has active runs")
+        return self._runtime
+
+    def _select_skills(self, runtime: BumblehiveRuntime, names: list[str], enabled: bool) -> None:
+        # This only changes the selection used on the next turn. Keep MCP connections alive.
+        config = runtime.config
+        current = config.agent.skill_names
+        if current is None and enabled:
+            return
+        available = [skill.name for skill in runtime.skills.list_skills().skills]
+        selected = list(current) if current is not None else available
+        if enabled:
+            selected.extend(name for name in names if name not in selected)
+        else:
+            selected = [name for name in selected if name not in names]
+        result = None if enabled and set(available).issubset(selected) else tuple(selected)
+        if result != current:
+            updated = replace(config, agent=replace(config.agent, skill_names=result))
+            self._write_config(updated)
+            runtime.config = updated
+
+    async def skill_document(self, name: str) -> dict[str, str]:
+        async with self._lock:
+            if self._runtime is None:
+                raise RuntimeNotStartedError("runtime is not started")
+            return await asyncio.to_thread(read_skill, self._runtime.skills, name)
+
+    async def skill_file(self, name: str) -> Path:
+        async with self._lock:
+            if self._runtime is None:
+                raise RuntimeNotStartedError("runtime is not started")
+            return skill_path(self._runtime.skills, name)
+
+    async def set_skill_enabled(self, name: str | None, enabled: bool) -> None:
+        async with self._lock:
+            runtime = self._idle_runtime()
+            if name is None:
+                names = [skill.name for skill in runtime.skills.list_skills().skills]
+                self._select_skills(runtime, names, enabled)
+                return
+            if runtime.skills.get_skill(name) is None:
+                raise FileNotFoundError("技能不存在，请刷新列表")
+            self._select_skills(runtime, [name], enabled)
+
+    async def save_skill(self, name: str, draft: NewSkill | EditedSkill) -> None:
+        async with self._lock:
+            runtime = self._idle_runtime()
+            original = runtime.config
+
+            def apply_selection() -> None:
+                self._select_skills(runtime, [name], draft.enabled)
+
+            try:
+                await asyncio.to_thread(
+                    write_skill, runtime.skills, name, draft, apply_selection
+                )
+            except Exception:
+                if original is not runtime.config:
+                    self._write_config(original)
+                    runtime.config = original
+                raise
+
     async def install_skills(
         self,
         sources: list[Path],
         *,
         replace: bool = False,
     ) -> SkillLoadResult:
-        """Install uploaded skills when the runtime is idle."""
+        """Enable new imports, preserving the state of replaced skills."""
         async with self._lock:
-            runtime = self._runtime
-            if runtime is None:
-                raise RuntimeNotStartedError("runtime is not started")
-            if self._active_runs:
-                raise RuntimeBusyError("runtime has active runs")
-            return await asyncio.to_thread(
-                runtime.skills.install_skills,
-                sources,
-                replace=replace,
-            )
+            runtime = self._idle_runtime()
+            existing = {s.name for s in runtime.skills.list_skills().skills}
+            result = await asyncio.to_thread(runtime.skills.install_skills, sources, replace=replace)
+            added = [s.name for s in result.skills if s.name not in existing]
+            if added:
+                self._select_skills(runtime, added, True)
+            return result
 
     async def remove_skill(self, name: str) -> SkillLoadResult:
-        """Remove one installed skill when the runtime is idle."""
         async with self._lock:
-            runtime = self._runtime
-            if runtime is None:
-                raise RuntimeNotStartedError("runtime is not started")
-            if self._active_runs:
-                raise RuntimeBusyError("runtime has active runs")
-            return await asyncio.to_thread(runtime.skills.remove_skill, name)
+            runtime = self._idle_runtime()
+            skill_path(runtime.skills, name)
+            result = await asyncio.to_thread(runtime.skills.remove_skill, name)
+            if runtime.config.agent.skill_names is not None:
+                self._select_skills(runtime, [name], False)
+            return result
 
     async def reload_skills(self) -> SkillLoadResult:
         """Rescan installed skills when the runtime is idle."""
         async with self._lock:
-            runtime = self._runtime
-            if runtime is None:
-                raise RuntimeNotStartedError("runtime is not started")
-            if self._active_runs:
-                raise RuntimeBusyError("runtime has active runs")
+            runtime = self._idle_runtime()
             return await asyncio.to_thread(runtime.skills.reload)
 
     def public_config(self) -> dict[str, Any]:
@@ -463,6 +522,7 @@ class RuntimeService:
 
         return {
             "skills": skills,
+            "skill_names": runtime.config.agent.skill_names,
             "skill_errors": skill_errors,
             "tools": tools,
             "mcp_statuses": mcp_statuses,

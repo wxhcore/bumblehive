@@ -50,6 +50,10 @@ def open_file(path: DeliveryPath, body: FileAction) -> dict:
     reveal = body.action == "reveal"
     if not reveal and path.suffix.lower() not in MEDIA.keys() | OFFICE:
         raise HTTPException(415, "请在文件夹中查看此文件")
+    return open_local_file(path, reveal=reveal)
+
+
+def open_local_file(path: Path, *, reveal: bool) -> dict:
     try:
         if sys.platform == "darwin":
             subprocess.run(["/usr/bin/open", *(["-R"] if reveal else []), str(path)], check=True)
