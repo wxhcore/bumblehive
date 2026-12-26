@@ -6,12 +6,9 @@
   padding-bottom: clamp(20px, 10vh, 90px);
 }
 
-.hero {
+.hero h1 {
   margin-bottom: clamp(20px, 5cqh, 38px);
   text-align: center;
-}
-
-.hero h1 {
   font-size: clamp(24px, 2.45vw, 30px);
   font-weight: 500;
   line-height: 1.4;
@@ -77,7 +74,8 @@
 }
 
 @container (max-height: 360px) {
-  .hero { display: none; }
+  /* Keep display queries off the animated wrapper to avoid WebView2 restarting it. */
+  .hero h1 { display: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
