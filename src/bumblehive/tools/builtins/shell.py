@@ -982,6 +982,7 @@ def _build_env() -> dict[str, str]:
             "PATHEXT": os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD",
             "PATH": _build_path(default_path),
             "PYTHONUNBUFFERED": "1",
+            "PYTHONIOENCODING": "utf-8",
             "APPDATA": os.environ.get("APPDATA", ""),
             "LOCALAPPDATA": os.environ.get("LOCALAPPDATA", ""),
             "ProgramData": os.environ.get("ProgramData", ""),

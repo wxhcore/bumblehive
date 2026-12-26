@@ -648,6 +648,7 @@ def test_windows_shell_environment_is_prepared(monkeypatch) -> None:
     assert env["COMSPEC"] == r"C:\Windows\System32\cmd.exe"
     assert env["SYSTEMROOT"] == r"C:\Windows"
     assert env["USERPROFILE"] == r"C:\Users\demo"
+    assert env["PYTHONIOENCODING"] == "utf-8"
     assert env["PATHEXT"] == ".COM;.EXE;.BAT;.CMD"
     assert env["PATH"].split(";") == [r"C:\Python", r"C:\Tools", r"D:\Node"]
     assert _resolve_shell(None, env) == (None, None)
