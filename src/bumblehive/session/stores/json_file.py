@@ -67,7 +67,7 @@ class JsonSessionStore:
         messages: list[Message],
     ) -> None:
         path = self._path(session_id)
-        temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+        temporary = path.with_name(f".{uuid4().hex}.tmp")
 
         try:
             self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)

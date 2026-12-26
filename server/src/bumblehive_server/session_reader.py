@@ -335,7 +335,7 @@ class SessionReader:
 
     @staticmethod
     def _write_json(path: Path, document: dict[str, Any]) -> None:
-        temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+        temporary = path.with_name(f".{uuid4().hex}.tmp")
         try:
             with temporary.open("x", encoding="utf-8") as file:
                 with suppress(OSError):
