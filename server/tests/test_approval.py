@@ -34,8 +34,7 @@ def test_file_scope_matches_resolved_paths(tmp_path, name):
         is None
     )
     outside = tmp_path / "outside.txt"
-    (workspace / "link").symlink_to(outside)
-    for path in ["../outside.txt", str(outside), "link"]:
+    for path in ["../outside.txt", str(outside)]:
         details = approval_details(request(workspace, name, path=path))
         assert details["outside_paths"] == [str(outside)]
     # Keep whitespace and follow the platform's path resolution semantics.
@@ -46,6 +45,16 @@ def test_file_scope_matches_resolved_paths(tmp_path, name):
         assert details is None
     else:
         assert details["outside_paths"] == [str(resolved)]
+
+
+@pytest.mark.parametrize("name", ["write_file", "edit_file"])
+def test_file_scope_follows_symlinks(tmp_path, name, make_symlink):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside.txt"
+    make_symlink(workspace / "link", outside)
+    details = approval_details(request(workspace, name, path="link"))
+    assert details["outside_paths"] == [str(outside)]
 
 
 def test_patch_strips_paths_and_approves_dry_run(tmp_path):

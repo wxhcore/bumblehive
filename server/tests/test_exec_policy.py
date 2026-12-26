@@ -57,28 +57,34 @@ def test_requires_approval(command, workspace):
     assert requires_exec_approval(command, workspace, workspace)
 
 
-def test_paths_relative_to_cwd_and_links(workspace, monkeypatch):
+def test_paths_relative_to_cwd(workspace, monkeypatch):
     outside = workspace.parent / "project-other"
     outside.mkdir()
     monkeypatch.setenv("HOME", str(outside))
     monkeypatch.setenv("USERPROFILE", str(outside))
-    (workspace / "out").symlink_to(outside, target_is_directory=True)
-    (workspace / "src" / "link").symlink_to(outside / "new.txt")
     assert not requires_exec_approval("touch ../file", workspace, workspace / "src")
+    for command in ("echo hi > ~/a", f'touch "{outside}/new"'):
+        assert requires_exec_approval(command, workspace, workspace)
+
+
+def test_paths_through_symlinks(workspace, make_symlink):
+    outside = workspace.parent / "project-other"
+    outside.mkdir()
+    make_symlink(workspace / "out", outside, target_is_directory=True)
+    make_symlink(workspace / "src" / "link", outside / "new.txt")
     assert not requires_exec_approval("cat out/info", workspace, workspace)
-    for command in ("echo hi > ~/a", "touch out/new.txt", "cd out && pwd",
-                    "cp link src/", "echo hi > src/link", f'touch "{outside}/new"'):
+    for command in ("touch out/new.txt", "cd out && pwd", "cp link src/", "echo hi > src/link"):
         assert requires_exec_approval(command, workspace, workspace)
     assert requires_exec_approval("pwd", workspace, workspace / "out")
 
 
-def test_cd_keeps_logical_directory_but_writes_follow_symlinks(workspace):
+def test_cd_keeps_logical_directory_but_writes_follow_symlinks(workspace, make_symlink):
     nested = workspace / "src" / "nested"
     nested.mkdir()
-    (workspace / "alias").symlink_to(nested, target_is_directory=True)
+    make_symlink(workspace / "alias", nested, target_is_directory=True)
     assert not requires_exec_approval("cd alias && touch ../ok", workspace, workspace)
     assert requires_exec_approval("cd alias && cd .. && touch ../out", workspace, workspace)
-    (nested.parent / "target").symlink_to(workspace.parent / "outside")
+    make_symlink(nested.parent / "target", workspace.parent / "outside")
     assert requires_exec_approval("cd alias && touch ../target", workspace, workspace)
     assert requires_exec_approval("cd alias && echo ok > ../target", workspace, workspace)
 
